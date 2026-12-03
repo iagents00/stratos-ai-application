@@ -44,7 +44,7 @@ import DateRangeControl from "./CRM/DateRangeControl";
 import { savePdfDoc, isNativeApp } from "../../lib/native";
 import { createDefaultDateFilter, resolveDateRange, timestampInRange, dateRangeLabel } from "./CRM/date-range";
 
-import { aggregateCommandMetrics, buildMetricBuckets, buildMetricSeries, percentage } from "./CRM/command-metrics.js";
+import { aggregateCommandMetrics, buildMetricBuckets, buildMetricSeries, commercialLeads, percentage } from "./CRM/command-metrics.js";
 
 import { createCommandReport } from "./CRM/command-report.js";
 
@@ -101,7 +101,7 @@ function downloadFile(filename, content, mimeType = "text/html;charset=utf-8") {
 }
 
 // ── Componente principal ────────────────────────────────────────────────────
-const ComandoDirectivo = ({ leadsData = [], T: _T, theme = "dark", loading = false, loadError = null, onRetry = null }) => {
+const ComandoDirectivo = ({ leadsData = [], nonCommercialStages, T: _T, theme = "dark", loading = false, loadError = null, onRetry = null }) => {
   const isLight = theme === "light";
   const baseTheme = _T || (isLight ? LP : P);
   const T = isLight ? baseTheme : { ...baseTheme, txt3: baseTheme.txt2 };
@@ -145,7 +145,10 @@ const ComandoDirectivo = ({ leadsData = [], T: _T, theme = "dark", loading = fal
   const granularity = useMemo(() => automaticGranularity(activeDateRange), [activeDateRange]);
   const granularityId = granularity.id;
 
-  const visibleLeads = useMemo(() => leadsData.filter(l => !l.deleted_at), [leadsData]);
+  const visibleLeads = useMemo(
+    () => commercialLeads(leadsData, nonCommercialStages),
+    [leadsData, nonCommercialStages],
+  );
   const metrics = useMemo(() => aggregateCommandMetrics(visibleLeads, activeDateRange), [visibleLeads, activeDateRange]);
   const rangeLeads = metrics.cohort;
   const rangeTotals = metrics.totals;

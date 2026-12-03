@@ -6,7 +6,7 @@
 >
 > ¿Buscás un botón o un texto y no está acá? `npm run buscar "texto"`
 
-**316 archivos · 88.091 líneas**
+**316 archivos · 88.120 líneas**
 
 ---
 
@@ -18,7 +18,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 |---|---|---|
 | **Agenda** | `src/dental-demo/TenantHuliWorkspace.jsx` | 11 |
 | **Proyectos** | `src/app/features/Projects/ProjectWorkspace.jsx` | 408 |
-| **CRM** | `src/dental-demo/TenantHuliWorkspace.jsx`<br>`src/app/views/CRM/index.jsx` | 11<br>6706 |
+| **CRM** | `src/dental-demo/TenantHuliWorkspace.jsx`<br>`src/app/views/CRM/index.jsx` | 11<br>6707 |
 | **Space** | _sin vista propia (redirige a otra)_ | — |
 | **Plan Semanal** | `src/app/views/PlanSemanal.jsx` | 516 |
 | **Copilot** | `src/dental-demo/TenantHuliWorkspace.jsx`<br>`src/app/views/Copilot.jsx` | 11<br>2007 |
@@ -32,7 +32,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | **Mi Drive** | `src/app/views/MiDrive.jsx` | 179 |
 | **WhatsApp** | _sin vista propia (redirige a otra)_ | — |
 | **Create** | `src/app/views/LandingPages/index.jsx` | 1562 |
-| **Comando** | `src/app/views/ComandoOps.jsx`<br>`src/app/views/ComandoDirectivo.jsx` | 327<br>962 |
+| **Comando** | `src/app/views/ComandoOps.jsx`<br>`src/app/views/ComandoDirectivo.jsx` | 327<br>965 |
 | **Caja** | `src/app/views/Caja.jsx` | 593 |
 | **Chat** | `src/app/views/ChatEquipo.jsx` | 569 |
 | **Proyectos** | `src/app/views/ERP.jsx` | 722 |
@@ -43,7 +43,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | **Planes** | _sin vista propia (redirige a otra)_ | — |
 | **Perfil** | `src/dental-demo/TenantHuliWorkspace.jsx`<br>`src/app/views/Profile.jsx` | 11<br>1125 |
 | **Usuarios** | `src/app/features/Admin/AdminPanel.jsx` | 646 |
-| **Pipelines** | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx` | 387 |
+| **Pipelines** | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx` | 394 |
 | **Proceso** | `src/app/features/Admin/RailsSettings.jsx` | 141 |
 
 ---
@@ -84,7 +84,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 
 | Archivo | Líneas | Qué hace |
 |---|---|---|
-| `App.jsx` | 3362 | _sin describir_ |
+| `App.jsx` | 3375 | _sin describir_ |
 | `SharedComponents.jsx` | 343 | Shared primitive components used by all views. |
 | `App.css` | 321 | _sin describir_ |
 
@@ -148,7 +148,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | `index.jsx` | 487 | Panel de chat con Agente Stratos AI. |
 | `index.jsx` | 454 | Portal de Candidatos — Stratos People |
 | `ProjectWorkspace.jsx` | 408 | _sin describir_ |
-| `PipelineConfiguratorAdmin.jsx` | 387 | _sin describir_ |
+| `PipelineConfiguratorAdmin.jsx` | 394 | _sin describir_ |
 | `WhatsAppOnboardingAdmin.jsx` | 316 | _sin describir_ |
 | `DocsStratos.jsx` | 293 | _sin describir_ |
 | `PlatformAdminConsole.jsx` | 285 | _sin describir_ |
@@ -184,14 +184,14 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 
 | Archivo | Líneas | Qué hace |
 |---|---|---|
-| `index.jsx` | 6706 | _sin describir_ |
+| `index.jsx` | 6707 | _sin describir_ |
 | `components.jsx` | 5675 | Todos los sub-componentes del módulo CRM |
 | `Marketing.jsx` | 3084 | _sin describir_ |
 | `Copilot.jsx` | 2007 | _sin describir_ |
 | `index.jsx` | 1562 | Generador de landing pages inmobiliarias |
 | `index.jsx` | 1223 | Panel "Control de Zooms" — pestaña dentro de Comando Directivo (Duke). |
 | `Profile.jsx` | 1125 | vista de perfil del asesor. |
-| `ComandoDirectivo.jsx` | 962 | _sin describir_ |
+| `ComandoDirectivo.jsx` | 965 | _sin describir_ |
 | `LeadWhatsAppChat.jsx` | 945 | _sin describir_ |
 | `RRHHModule.jsx` | 846 | _sin describir_ |
 | `InformeAvances.jsx` | 747 | _sin describir_ |
@@ -236,7 +236,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | `IACRMPlanes.jsx` | 119 | _sin describir_ |
 | `constants.js` | 116 | _sin describir_ |
 | `ZoomLista.jsx` | 107 | Lista compacta y clickeable de Zooms — la usan los apartados "Calentitos" y |
-| `command-metrics.js` | 101 | _sin describir_ |
+| `command-metrics.js` | 106 | _sin describir_ |
 | `date-range.js` | 97 | _sin describir_ |
 | `PublicLanding.jsx` | 93 | _sin describir_ |
 | `PortfolioDocument.jsx` | 92 | _sin describir_ |
@@ -576,18 +576,18 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | ¿De qué se habla acá? (opcional) | `src/app/views/ChatEquipo.jsx:529` |
 | ¿Eliminar usuario? | `src/app/features/Admin/AdminPanel.jsx:513` |
 | ¿En qué empresa? (opcional) | `src/app/views/Marketing.jsx:2460` |
-| ¿En qué etapas tienes citas con el cliente? | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:352` |
+| ¿En qué etapas tienes citas con el cliente? | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:359` |
 | ¿Qué necesitas? (ej. Flyer promo…) * | `src/app/views/Marketing.jsx:2190` |
 | Abre el enlace y revisa un borrador de nota. | `src/dental-demo/ClinicalDemoApp.jsx:79` |
 | Abriendo comprobante… | `src/app/views/Caja.jsx:555` |
 | Abriendo tu espacio clínico… | `src/dental-demo/ClinicalProfile.jsx:14` |
-| Abriendo tu espacio… | `src/app/App.jsx:2097` |
+| Abriendo tu espacio… | `src/app/App.jsx:2110` |
 | Abriendo… | `src/app/views/ChatEquipo.jsx:555` |
 | Abrir | `src/app/features/Admin/CatalogConfiguratorAdmin.jsx:150` |
 | Abrir aparte | `src/app/views/CRM/LeadDocuments.jsx:143` |
 | Abrir carpeta de Drive | `src/app/views/LandingPages/index.jsx:1425` |
 | Abrir carpeta en Drive | `src/app/views/Marketing.jsx:690` |
-| Abrir Discovery | `src/app/views/CRM/index.jsx:5357` |
+| Abrir Discovery | `src/app/views/CRM/index.jsx:5358` |
 | Abrir el expediente completo | `src/app/views/WhatsApp.jsx:475` |
 | Abrir el expediente completo del cliente | `src/app/views/WhatsApp.jsx:456` |
 | Abrir evidencia | `src/app/views/Marketing.jsx:2347` |
@@ -597,7 +597,7 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Abrir la ficha completa — acá se edita todo | `src/app/views/Marketing.jsx:1380` |
 | Abrir la ficha de la propiedad | `src/app/views/Marketing.jsx:2015` |
 | Abrir mi CRM | `src/app/features/Admin/PlatformAdminConsole.jsx:262` |
-| Abrir perfil | `src/app/views/CRM/index.jsx:5355` |
+| Abrir perfil | `src/app/views/CRM/index.jsx:5356` |
 | Abrir portafolio | `src/app/views/LandingPages/CreateWorkspace.jsx:59` |
 | Abrir presentación | `src/app/views/LandingPages/index.jsx:1287` |
 | Abrir sección | `src/app/features/Admin/PlatformAdminConsole.jsx:241` |
@@ -611,7 +611,7 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Acceso temporal | `src/app/features/Admin/AdminPanel.jsx:493` |
 | Acceso temporal — cópialo ahora | `src/app/features/Admin/PlatformAdminConsole.jsx:82` |
 | Accesos temporales | `src/app/features/Admin/PlatformAdminConsole.jsx:136` |
-| Acciones | `src/app/views/CRM/index.jsx:4374` |
+| Acciones | `src/app/views/CRM/index.jsx:4375` |
 | Acciones acumuladas · Asesores vs. iAgents | `src/app/views/Dash.jsx:85` |
 | Acciones de cierre IA | `src/app/views/CRM/components.jsx:5417` |
 | Acciones por bloque | `src/app/features/Admin/RailsSettings.jsx:79` |
@@ -620,14 +620,14 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Activar solo lectura | `src/app/features/Admin/WhatsAppOnboardingAdmin.jsx:312` |
 | Actividad | `src/app/features/Projects/ProjectWeekPlanner.jsx:176` |
 | Actividad del equipo IA — hoy | `src/app/views/IACRM.jsx:299` |
-| Actividad reciente | `src/app/views/CRM/index.jsx:5940` |
+| Actividad reciente | `src/app/views/CRM/index.jsx:5941` |
 | Actividad registrada | `src/app/features/Admin/PlatformCompanyCRM.jsx:246` |
 | Actividad y alertas | `src/app/features/Admin/PlatformAdminConsole.jsx:113` |
 | Actividades de la semana | `src/app/features/Projects/ProjectWeekPlanner.jsx:207` |
 | ACTIVO | `src/app/views/CRM/components.jsx:5304` |
 | Activos | `src/app/features/Admin/PlatformUsersAdmin.jsx:121` |
 | Activos e inactivos | `src/app/features/Admin/PlatformUsersAdmin.jsx:121` |
-| Activos post-Zoom | `src/app/views/ComandoDirectivo.jsx:459` |
+| Activos post-Zoom | `src/app/views/ComandoDirectivo.jsx:462` |
 | Activos post-Zoom: | `src/app/views/CRM/ZoomBoard.jsx:170` |
 | Actual: | `src/app/components/LoginEmailPanel.jsx:40` |
 | Actualización del sistema | `src/app/components/DynIsland.jsx:408` |
@@ -645,9 +645,9 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Administrar Marketing | `src/app/features/Admin/PlatformUsersAdmin.jsx:142` |
 | Agenda | `src/app/features/Projects/ProjectWorkspace.jsx:311` |
 | Agenda dental | `src/dental-demo/DentalDemo.jsx:47` |
-| Agenda, lista de acción, documentos y plan | `src/app/App.jsx:3206` |
+| Agenda, lista de acción, documentos y plan | `src/app/App.jsx:3219` |
 | Agendar en Huli | `src/dental-demo/HuliWorkspace.jsx:38` |
-| Agendar fecha | `src/app/views/CRM/index.jsx:4694` |
+| Agendar fecha | `src/app/views/CRM/index.jsx:4695` |
 | Agendar llamada | `src/app/views/LandingPages/LandingPagePreview.jsx:114` |
 | Agente de informe de avance | `src/app/features/Projects/ProjectWorkspace.jsx:79` |
 | Agente Ejecutivo | `src/app/components/Chat.jsx:74` |
@@ -656,13 +656,13 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Agrega un teléfono…  +1 555 … | `src/app/views/CRM/components.jsx:1308` |
 | Agregar | `src/app/features/MetaPanel/index.jsx:1377` |
 | Agregar actividad | `src/app/features/Projects/ProjectWeekPlanner.jsx:199` |
-| Agregar etapa | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:326` |
+| Agregar etapa | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:333` |
 | Agregar otro | `src/app/views/Marketing.jsx:2521` |
 | Agregar propiedad | `src/app/views/LandingPages/CreateWorkspace.jsx:44` |
 | Agregar tarea de prioridad… | `src/app/views/PlanSemanal.jsx:486` |
 | Agregar una columna propia a la hoja | `src/app/views/Marketing.jsx:1466` |
 | Ahora no | `src/app/views/Copilot.jsx:1910` |
-| Al mover un cliente a | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:368` |
+| Al mover un cliente a | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:375` |
 | ALDEA ZAMA · TULUM | `src/app/views/LandingPages/index.jsx:308` |
 | Alergias registradas | `src/dental-demo/ClinicalDemoApp.jsx:272` |
 | Alta | `src/app/features/Projects/ProjectWorkspace.jsx:92` |
@@ -671,16 +671,16 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Amenidades | `src/app/views/LandingPages/PortfolioDocument.jsx:78` |
 | Amenidades (separadas por coma) | `src/app/views/LandingPages/index.jsx:763` |
 | Análisis IA | `src/app/views/CRM/components.jsx:5179` |
-| Analizar | `src/app/views/CRM/index.jsx:5352` |
+| Analizar | `src/app/views/CRM/index.jsx:5353` |
 | Analizar con IA → | `src/app/views/Dash.jsx:241` |
 | Anterior | `src/app/features/Admin/PlatformCompanyCRM.jsx:255` |
 | Añade tareas concretas para este cliente | `src/app/views/CRM/components.jsx:2165` |
 | Añadir | `src/app/views/CRM/components.jsx:5571` |
 | Añadir criterio | `src/app/views/ISpaceBoard.jsx:122` |
 | Añadir tarea | `src/app/views/ISpaceBoard.jsx:138` |
-| Aparecerán al inicio de su pipeline en | `src/app/views/CRM/index.jsx:6219` |
-| Aplicaciones | `src/app/App.jsx:3266` |
-| Apps | `src/app/App.jsx:2434` |
+| Aparecerán al inicio de su pipeline en | `src/app/views/CRM/index.jsx:6220` |
+| Aplicaciones | `src/app/App.jsx:3279` |
+| Apps | `src/app/App.jsx:2447` |
 | Aprobar entrega | `src/app/features/Projects/ProjectWorkspace.jsx:168` |
 | Área | `src/app/features/Admin/PlatformUsersAdmin.jsx:134` |
 | Áreas de atención | `src/app/views/RRHHModule.jsx:793` |
@@ -703,10 +703,10 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Autor del hito | `src/app/views/CRM/ZoomBoard.jsx:244` |
 | Badge | `src/app/views/LandingPages/index.jsx:665` |
 | Baja | `src/app/features/Projects/ProjectWorkspace.jsx:92` |
-| Bajar | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:340` |
+| Bajar | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:347` |
 | Bajo · Medio · Alto | `src/app/views/CRM/components.jsx:3434` |
 | Borradores de esta demo | `src/dental-demo/ClinicalDemoApp.jsx:303` |
-| Buscar (⌘K) | `src/app/App.jsx:2524` |
+| Buscar (⌘K) | `src/app/App.jsx:2537` |
 | Buscar asesor… | `src/app/views/CRM/components.jsx:3191` |
 | Buscar candidato... | `src/app/views/RRHHModule.jsx:416` |
 | Buscar cliente | `src/app/features/Admin/PlatformCompanyCRM.jsx:249` |
@@ -741,10 +741,10 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Cambiar etapa | `src/app/views/CRM/components.jsx:280` |
 | Cambiar fecha | `src/app/features/MetaPanel/index.jsx:1256` |
 | Cambiar la etapa del lead | `src/app/views/WhatsApp.jsx:503` |
-| Cambiar orden de las tarjetas de prioridad | `src/app/views/CRM/index.jsx:2667` |
-| Cambiar posición de prioridad | `src/app/views/CRM/index.jsx:2828` |
+| Cambiar orden de las tarjetas de prioridad | `src/app/views/CRM/index.jsx:2668` |
+| Cambiar posición de prioridad | `src/app/views/CRM/index.jsx:2829` |
 | Cambiar prioridad | `src/app/features/MetaPanel/index.jsx:1553` |
-| Cambios sin guardar | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:312` |
+| Cambios sin guardar | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:319` |
 | Campañas Recientes | `src/app/views/LandingPages/index.jsx:1258` |
 | Campo requerido | `src/app/views/LandingPages/index.jsx:644` |
 | Canal de la gestión | `src/app/views/MiDia.jsx:44` |
@@ -762,15 +762,15 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Cargando el catálogo de tu empresa… | `src/app/views/LandingPages/CreateWorkspace.jsx:46` |
 | Cargando el plan… | `src/app/views/PlanSemanal.jsx:369` |
 | Cargando el tablero… | `src/app/views/ComandoOps.jsx:127` |
-| Cargando empresas… | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:294` |
+| Cargando empresas… | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:301` |
 | Cargando entregas… | `src/app/features/Projects/ProjectAgenda.jsx:14` |
-| Cargando equipo… | `src/app/App.jsx:2552` |
+| Cargando equipo… | `src/app/App.jsx:2565` |
 | Cargando ficha del cliente… | `src/app/features/Admin/PlatformCompanyCRM.jsx:225` |
 | Cargando historial… | `src/app/features/Projects/ProjectWorkspace.jsx:198` |
 | Cargando movimientos… | `src/app/views/Caja.jsx:467` |
 | Cargando perfil dental… | `src/dental-demo/DentalProfile.jsx:11` |
 | Cargando permisos… | `src/app/features/Admin/CajaPermissionsAdmin.jsx:102` |
-| Cargando pipeline… | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:329` |
+| Cargando pipeline… | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:336` |
 | Cargando proyectos… | `src/app/features/Projects/ProjectWorkspace.jsx:315` |
 | Cargando tus carpetas… | `src/app/views/CompanyDrive.jsx:52` |
 | Cargando Zooms… | `src/app/views/ZoomControl/index.jsx:529` |
@@ -781,22 +781,22 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Catálogo de Propiedades | `src/app/views/LandingPages/index.jsx:1303` |
 | Catálogo de Proyectos | `src/app/views/ERP.jsx:334` |
 | Catálogos y Drives por empresa | `src/app/features/Admin/CatalogConfiguratorAdmin.jsx:114` |
-| Centro de Agentes IA | `src/app/views/CRM/index.jsx:5521` |
+| Centro de Agentes IA | `src/app/views/CRM/index.jsx:5522` |
 | Centro de Inteligencia | `src/app/components/DynamicIsland.jsx:81` |
 | Centro de Inteligencia — Activo | `src/app/components/DynamicIsland.jsx:102` |
 | Centro de soporte | `src/app/features/Admin/PlatformAdminConsole.jsx:232` |
-| Cerrar | `src/app/App.jsx:3122` |
+| Cerrar | `src/app/App.jsx:3135` |
 | Cerrar (Esc) | `src/app/views/ZoomControl/index.jsx:811` |
 | Cerrar detalle | `src/app/views/ZoomControl/Resumen.jsx:309` |
 | Cerrar documento | `src/app/views/CRM/LeadDocuments.jsx:139` |
 | Cerrar editor | `src/app/features/Admin/PlatformUsersAdmin.jsx:146` |
 | Cerrar editor de usuario | `src/app/features/Admin/PlatformUsersAdmin.jsx:128` |
 | Cerrar ficha del cliente | `src/app/features/Admin/PlatformCompanyCRM.jsx:227` |
-| Cerrar formulario | `src/app/views/CRM/index.jsx:3283` |
+| Cerrar formulario | `src/app/views/CRM/index.jsx:3284` |
 | Cerrar guía de funciones | `src/app/components/CopilotCapabilities.jsx:120` |
 | Cerrar menú | `src/app/components/MobileHeaderMenu.jsx:52` |
 | Cerrar navegación | `src/app/features/Admin/PlatformAdminConsole.jsx:253` |
-| Cerrar sesión | `src/app/App.jsx:2105` |
+| Cerrar sesión | `src/app/App.jsx:2118` |
 | Cerrar Space | `src/app/features/MetaPanel/index.jsx:751` |
 | Cerrar vista previa | `src/app/views/LandingPages/LandingPagePreview.jsx:152` |
 | Certificación de tu cuenta Huli | `src/dental-demo/ClinicalReadiness.jsx:199` |
@@ -807,13 +807,13 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Citas del rango por responsable de agenda | `src/app/views/ZoomControl/Graficas.jsx:239` |
 | Citas demo | `src/dental-demo/DentalDemo.jsx:48` |
 | Clave privada del perfil | `src/dental-demo/ClinicalProfile.jsx:13` |
-| Click para agendar fecha/hora de la cita | `src/app/views/CRM/index.jsx:4671` |
+| Click para agendar fecha/hora de la cita | `src/app/views/CRM/index.jsx:4672` |
 | Click para editar | `src/app/features/MetaPanel/index.jsx:405` |
 | Click para escribir el número directamente | `src/app/views/CRM/components.jsx:698` |
 | Cliente | `src/app/features/Admin/PlatformCompanyCRM.jsx:251` |
 | Clínica Dental · Demo | `src/dental-demo/DentalProfile.jsx:11` |
 | Coaching IA · Análisis | `src/app/views/CRM/components.jsx:4799` |
-| Cohorte con Zoom | `src/app/views/ComandoDirectivo.jsx:478` |
+| Cohorte con Zoom | `src/app/views/ComandoDirectivo.jsx:481` |
 | Color de acento para la tarjeta | `src/app/views/LandingPages/index.jsx:805` |
 | Color personalizado | `src/app/views/LandingPages/index.jsx:818` |
 
@@ -827,15 +827,15 @@ _(928 textos más — usá `npm run buscar "texto"`)_
 Estos no tienen comentario de cabecera, así que el mapa no puede explicar qué
 hacen. Agregarles un bloque `/** ... */` arriba los hace aparecer solos acá.
 
-- `src/app/views/CRM/index.jsx` (6706 líneas)
-- `src/app/App.jsx` (3362 líneas)
+- `src/app/views/CRM/index.jsx` (6707 líneas)
+- `src/app/App.jsx` (3375 líneas)
 - `src/app/views/Marketing.jsx` (3084 líneas)
 - `src/app/features/MetaPanel/index.jsx` (2359 líneas)
 - `src/app/views/Copilot.jsx` (2007 líneas)
 - `src/landing/PrivacyPolicy.jsx` (1222 líneas)
 - `src/landing/ManualMarketing.jsx` (1026 líneas)
 - `src/landing/Diagnostico.jsx` (974 líneas)
-- `src/app/views/ComandoDirectivo.jsx` (962 líneas)
+- `src/app/views/ComandoDirectivo.jsx` (965 líneas)
 - `src/app/views/CRM/LeadWhatsAppChat.jsx` (945 líneas)
 - `src/landing/DeliveryHubCRM.jsx` (881 líneas)
 - `src/app/views/RRHHModule.jsx` (846 líneas)
@@ -862,7 +862,7 @@ hacen. Agregarles un bloque `/** ... */` arriba los hace aparecer solos acá.
 - `src/main.jsx` (443 líneas)
 - `src/clients/gasil/config.js` (422 líneas)
 - `src/app/features/Projects/ProjectWorkspace.jsx` (408 líneas)
-- `src/app/features/Admin/PipelineConfiguratorAdmin.jsx` (387 líneas)
+- `src/app/features/Admin/PipelineConfiguratorAdmin.jsx` (394 líneas)
 - `src/lib/next-action-engine.js` (371 líneas)
 - `src/lib/offline-mode.js` (351 líneas)
 - `src/app/views/Dash.jsx` (344 líneas)
@@ -948,9 +948,9 @@ hacen. Agregarles un bloque `/** ... */` arriba los hace aparecer solos acá.
 - `src/app/features/Admin/PlatformCompanyCRM.css` (111 líneas)
 - `src/landing/marketing-content.js` (108 líneas)
 - `src/lib/rails-config.js` (107 líneas)
+- `src/app/views/CRM/command-metrics.js` (106 líneas)
 - `src/lib/whatsapp-admin.js` (105 líneas)
 - `src/lib/chunk-recovery.js` (103 líneas)
-- `src/app/views/CRM/command-metrics.js` (101 líneas)
 - `src/clients/grupo28/config.js` (100 líneas)
 - `src/app/features/Admin/CompanySetupAdmin.jsx` (99 líneas)
 - `src/landing/LoginScreenNative.jsx` (99 líneas)

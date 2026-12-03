@@ -20,6 +20,11 @@ export const INDICATOR_DEFINITIONS = [
 export const computeIndicators = leads => Object.fromEntries(INDICATOR_DEFINITIONS.map(i => [i.key, i.compute(leads)]));
 export const percentage = (numerator, denominator) => denominator > 0 ? Math.round(numerator / denominator * 100) : null;
 
+export function commercialLeads(leads, nonCommercialStages) {
+  const excludedStages = new Set(Array.isArray(nonCommercialStages) ? nonCommercialStages : []);
+  return leads.filter(lead => !lead.deleted_at && !excludedStages.has(lead.st ?? lead.stage));
+}
+
 export function aggregateCommandMetrics(leadsData, range) {
   const leads = leadsData.filter(l => !l.deleted_at);
   const cohort = leads.filter(l => timestampInRange(l.created_at, range));
