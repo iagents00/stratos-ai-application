@@ -1851,7 +1851,7 @@ export default function App() {
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error) { console.warn('[Stratos] org meta_config fetch falló:', error.message); return; }
-        if (data?.meta_config) setOrgMetaConfig({ ...data.meta_config, _orgName: data.name });
+        if (data?.meta_config) setOrgMetaConfig({ ...data.meta_config, _orgName: data.name, _orgId: orgId });
         setMetaDocs(Array.isArray(data?.meta_config?.documents) ? data.meta_config.documents : []);
         metaCfgLoaded.current = true;
       });
@@ -1872,20 +1872,33 @@ export default function App() {
     setPipelineRevision(v => v + 1);
   }, [clientConfig, orgMetaConfig?.crm]);
 
+  const reportingConfig = orgMetaConfig?._orgId === user?.organizationId ? orgMetaConfig?.crm : null;
+  const nonCommercialStages = useMemo(
+    () => Array.isArray(reportingConfig?.nonCommercialStages)
+      ? reportingConfig.nonCommercialStages.map(name => reportingConfig.stageAliases?.[name] ?? name)
+      : undefined,
+    [reportingConfig],
+  );
+
   // Si el administrador publica el pipeline de su propia empresa, actualizamos
   // esta sesión al instante. Los usuarios que ya tengan abierto otro navegador
   // lo reciben al recargar, igual que cualquier cambio de configuración del tenant.
   useEffect(() => {
     const handlePipelineSaved = (event) => {
-      const { organizationId, pipeline, appointmentStage, appointmentStages, stageRenames } = event.detail || {};
+      const { organizationId, pipeline, appointmentStage, appointmentStages, stageRenames, stageAliases } = event.detail || {};
       if (!organizationId || organizationId !== user?.organizationId || !Array.isArray(pipeline)) return;
       if (stageRenames && typeof stageRenames === "object") {
         setLeadsData(current => current.map(lead => (!lead.organization_id || lead.organization_id === organizationId) && Object.prototype.hasOwnProperty.call(stageRenames, lead.stage)
-          ? { ...lead, stage: stageRenames[lead.stage] } : lead));
+          ? { ...lead, stage: stageRenames[lead.stage], st: stageRenames[lead.stage] } : lead));
       }
       setOrgMetaConfig(prev => ({
         ...(prev || {}),
-        crm: { ...(prev?.crm || {}), pipeline, ...(appointmentStage !== undefined ? {appointmentStage} : {}), ...(Array.isArray(appointmentStages) ? {appointmentStages} : {}) },
+        crm: {
+          ...(prev?.crm || {}), pipeline,
+          ...(appointmentStage !== undefined ? { appointmentStage } : {}),
+          ...(Array.isArray(appointmentStages) ? { appointmentStages } : {}),
+          ...(stageAliases && typeof stageAliases === "object" ? { stageAliases } : {}),
+        },
       }));
     };
     window.addEventListener("stratos:pipeline-saved", handlePipelineSaved);
@@ -1983,7 +1996,7 @@ export default function App() {
     const orgId = user?.organizationId;
     if (!orgId || user?._offline) return;
     const t = setTimeout(async () => {
-      const { _dirty, _orgName, ...cleanConfig } = orgMetaConfig;
+      const { _dirty, _orgName, _orgId, ...cleanConfig } = orgMetaConfig;
       const { error } = await supabase
         .from('organizations')
         .update({ meta_config: cleanConfig })
@@ -2914,9 +2927,9 @@ export default function App() {
                   {v === "d"      && (clientConfig?.features?.comandoOps
                     ? <ComandoOps T={T} accent={clientConfig?.brand?.accent} />
                     : clientConfig?.features?.comandoDirectivo
-                      ? <ComandoDirectivo key={user?.organizationId} leadsData={leadsData} T={T} theme={theme} loading={leadsLoading || leadsRefreshing} loadError={leadsLoadError} onRetry={() => fetchLeads()} />
+                      ? <ComandoDirectivo key={user?.organizationId} leadsData={leadsData} nonCommercialStages={nonCommercialStages} T={T} theme={theme} loading={leadsLoading || leadsRefreshing} loadError={leadsLoadError} onRetry={() => fetchLeads()} />
                       : <Dash oc={oc} leadsData={leadsData} T={T} />)}
-                  {v === "c"      && (clientConfig.liveHuli ? <HuliWorkspace view="patients" /> : <CRM oc={oc} leadsData={leadsData} setLeadsData={setLeadsData} theme={theme} setTheme={setTheme} isRefreshing={leadsRefreshing} loadError={leadsLoadError} onRetry={() => fetchLeads({ silent: true })} autoOpenPriority1={autoOpenPriority1} onAutoOpenHandled={() => setAutoOpenPriority1(0)} softDeleteLead={softDeleteLead} autoOpenLead={crmAutoOpenLead} onAutoOpenLeadHandled={() => setCrmAutoOpenLead(null)} autoOpenNewLead={crmNewLeadTick} onNewLeadHandled={() => setCrmNewLeadTick(0)} onOpenComando={() => setV("d")} />)}
+                  {v === "c"      && (clientConfig.liveHuli ? <HuliWorkspace view="patients" /> : <CRM oc={oc} leadsData={leadsData} nonCommercialStages={nonCommercialStages} setLeadsData={setLeadsData} theme={theme} setTheme={setTheme} isRefreshing={leadsRefreshing} loadError={leadsLoadError} onRetry={() => fetchLeads({ silent: true })} autoOpenPriority1={autoOpenPriority1} onAutoOpenHandled={() => setAutoOpenPriority1(0)} softDeleteLead={softDeleteLead} autoOpenLead={crmAutoOpenLead} onAutoOpenLeadHandled={() => setCrmAutoOpenLead(null)} autoOpenNewLead={crmNewLeadTick} onNewLeadHandled={() => setCrmNewLeadTick(0)} onOpenComando={() => setV("d")} />)}
                   {v === "wa"     && canAccessModule("wa", user, clientConfig) && <WhatsAppInbox T={T} isLight={isLight} inbox={waInbox} openLead={waOpenLead} openExpediente={openLeadExpediente} onBack={backToPrevView} chatCount={waInbox.conversations?.length || 0} />}
                   {v === "copilot" && canAccessModule("copilot", user, clientConfig) && (clientConfig.liveHuli ? <HuliWorkspace view="copilot" /> : <Copilot T={T} isLight={isLight} theme={theme} onBack={backToPrevView} score={asesorScore} projectContext={projectsEnabled && projectHelp?.actor === user.id && projectHelp?.org === user.organizationId ? projectHelp : null} onBackToProjects={returnFromProjectHelp} onPlanWeek={projectsEnabled && ["super_admin","admin","director","ceo"].includes(user.role) ? openProjectWeek : undefined} demoContext={user?.isDemo ? { leads: leadsData, tasks: metaActions } : undefined} />)}
                   {v === "projects" && projectsEnabled && <ProjectWorkspace key={`${user.id}:${user.organizationId}`} user={user} isLight={isLight}

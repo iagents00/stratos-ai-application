@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aggregateCommandMetrics, buildMetricBuckets, buildMetricSeries, advisorReportRows, percentage, INDICATOR_DEFINITIONS } from '../src/app/views/CRM/command-metrics.js';
+import { aggregateCommandMetrics, buildMetricBuckets, buildMetricSeries, advisorReportRows, commercialLeads, percentage, INDICATOR_DEFINITIONS } from '../src/app/views/CRM/command-metrics.js';
 import { resolveDateRange, parseDateInput, timestampInRange, dateInputValue } from '../src/app/views/CRM/date-range.js';
 import { zoomEventsOf, funnelEntryOf, zoomMovements } from '../src/app/views/CRM/zoom-metrics.js';
 import { productivityRows } from '../src/app/views/CRM/productivity-metrics.js';
@@ -35,6 +35,18 @@ test('table, totals and export credit the original event author, including unass
   for (const [index, indicator] of INDICATOR_DEFINITIONS.entries()) {
     assert.equal(exported.reduce((sum, row) => sum + row[index + 2], 0), result.totals[indicator.key]);
   }
+});
+
+test('the company can exclude contact stages from acquisition and conversion figures', () => {
+  const colleagues = [
+    { ...leads[1], id: 'colleague-rs', st: 'Colegas RS' },
+    { ...leads[2], id: 'colleague-m', st: undefined, stage: 'Colegas M' },
+  ];
+  const records = [...leads, ...colleagues];
+  const forReporting = commercialLeads(records, ['Colegas RS', 'Colegas M']);
+  assert.deepEqual(aggregateCommandMetrics(forReporting, range), aggregateCommandMetrics(leads, range));
+  assert.deepEqual(commercialLeads(records).slice(-2), colleagues);
+  assert.deepEqual(records.slice(-2), colleagues);
 });
 
 test('every evolution column sums to the range total for day/week/month/history', () => {

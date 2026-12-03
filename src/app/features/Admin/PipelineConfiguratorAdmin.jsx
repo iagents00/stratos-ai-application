@@ -234,7 +234,14 @@ export default function PipelineConfiguratorAdmin({ T, onBack, organizationId, b
         ? { ...org, meta_config: result.organization?.meta_config || org.meta_config }
         : org));
       window.dispatchEvent(new CustomEvent("stratos:pipeline-saved", {
-        detail: { organizationId: selectedId, pipeline: cleanStages(saved), appointmentStage: appointments[0] || null, appointmentStages: appointments, stageRenames: result.renamed_stages || {} },
+        detail: {
+          organizationId: selectedId,
+          pipeline: cleanStages(saved),
+          appointmentStage: appointments[0] || null,
+          appointmentStages: appointments,
+          stageRenames: result.renamed_stages || {},
+          stageAliases: result.organization?.meta_config?.crm?.stageAliases,
+        },
       }));
     } catch (error) {
       setMessage({ type: "error", text: error.message || "No se pudo guardar el pipeline.", retry: error.status === 409 });

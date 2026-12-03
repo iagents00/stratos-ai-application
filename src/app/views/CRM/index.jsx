@@ -66,6 +66,7 @@ import {
   hashAsesorColor, asesorInitials,
 } from "./components";
 import AdvisorMetrics from "./AdvisorMetrics";
+import { commercialLeads } from "./command-metrics.js";
 import ScheduledCallBadge from "./ScheduledCallBadge";
 import { zoomEventsOf } from "./zoom-metrics";
 import { useScheduledCalls } from "../../../hooks/useScheduledCalls";
@@ -129,7 +130,7 @@ function useDebounced(value, ms = 200) {
   return debounced;
 }
 
-function CRM({ oc, co, leadsData, setLeadsData, theme = "dark", setTheme = () => {}, isRefreshing = false, loadError = null, onRetry, autoOpenPriority1 = 0, onAutoOpenHandled, softDeleteLead, autoOpenLead = null, onAutoOpenLeadHandled = () => {}, autoOpenNewLead = 0, onNewLeadHandled = () => {}, onOpenComando = null }) {
+function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "dark", setTheme = () => {}, isRefreshing = false, loadError = null, onRetry, autoOpenPriority1 = 0, onAutoOpenHandled, softDeleteLead, autoOpenLead = null, onAutoOpenLeadHandled = () => {}, autoOpenNewLead = 0, onNewLeadHandled = () => {}, onOpenComando = null }) {
   const { user } = useAuth();
   const { config: clientConfig, clientId, isFeatureEnabled } = useClient();
   const { cfg: railsCfg, cargando: railsCargando, error: railsError, recargar: recargarRails } = useRailsConfig();
@@ -2526,7 +2527,7 @@ function CRM({ oc, co, leadsData, setLeadsData, theme = "dark", setTheme = () =>
           de los KPIs/priority/listas. Solo disponible si el cliente tiene
           el flag prendido + rol admin (ambos chequeados en metricsTabEnabled). */}
       {showMetrics && metricsTabEnabled && (
-        <AdvisorMetrics leadsData={visibleLeads} theme={theme} onOpenLead={setNotesLead} />
+        <AdvisorMetrics leadsData={commercialLeads(visibleLeads, nonCommercialStages)} theme={theme} onOpenLead={setNotesLead} />
       )}
 
       {/* ── KPIs — solo desktop. En mobile son ruido visual: ocupan 1/3 de
