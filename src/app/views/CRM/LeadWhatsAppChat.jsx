@@ -954,7 +954,7 @@ export default function LeadWhatsAppChat({ lead, T = P, isLight = false, threadM
           fontSize: 12, color: T.txt2, fontFamily: font, lineHeight: 1.5,
         }}>
           <div style={{ flex: "1 1 180px" }}>
-            <strong>Solo lectura</strong> · Responde en WhatsApp Business.
+            <strong>Solo lectura</strong> · El equipo responde desde WhatsApp Business.
             {hasThread && !hasBusinessReply && <div>El historial aún no muestra respuestas salientes.</div>}
           </div>
           {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer"
