@@ -9,6 +9,7 @@ import { CATALOGO_SECCIONES } from "../data/catalogoProyectos";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../hooks/useAuth";
 import PropertyReportPanel from "./CRM/PropertyReportPanel";
+import { uniqueCatalogNames } from "./CRM/property-report.js";
 import { commercialLeads } from "./CRM/command-metrics.js";
 
 // Solo se MUESTRAN estas secciones del catálogo (control = pestaña "DRIVES DC" del Sheet).
@@ -195,8 +196,7 @@ const ERP = ({ oc, T: _T, reportLeads, nonCommercialStages }) => {
     [secId, sections]
   );
   const secItems = useMemo(() => sec?.items || [], [sec]);
-  const catalogOptions = useMemo(() => [...new Set(sections.flatMap(group => group.items.map(item => item.desarrollo).filter(Boolean)))]
-    .sort((a, b) => a.localeCompare(b, "es-MX")), [sections]);
+  const catalogOptions = useMemo(() => uniqueCatalogNames(sections.flatMap(group => group.items)), [sections]);
 
 
   const kpis = useMemo(() => {

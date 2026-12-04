@@ -27,3 +27,10 @@ test("owner report uses only dated activity linked to the property and omits CRM
   assert.match(report, /Cambios registrados a Visita Agendada: 1/);
   assert.doesNotMatch(report, /dato privado|Otra propiedad/);
 });
+
+test("property choices omit duplicate names that would merge unrelated activity", async () => {
+  const { uniqueCatalogNames } = await import("../src/app/views/CRM/property-report.js");
+  assert.deepEqual(uniqueCatalogNames([
+    { desarrollo: "Villa Tulum " }, { desarrollo: " villa  tulum" }, { desarrollo: "Terreno Tequila" }, {},
+  ]), ["Terreno Tequila"]);
+});

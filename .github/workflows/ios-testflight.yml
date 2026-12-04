@@ -67,7 +67,25 @@ concurrency:
   cancel-in-progress: false   # nunca cancelar un upload a medias
 
 jobs:
+  app-store-access:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Comprobar el acceso a la aplicación iOS
+        env:
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+        run: node scripts/ops/appstore-testflight-preflight.mjs
+
   testflight:
+    needs: app-store-access
     runs-on: macos-26
     timeout-minutes: 60
 

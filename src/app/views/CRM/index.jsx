@@ -131,7 +131,7 @@ function useDebounced(value, ms = 200) {
   return debounced;
 }
 
-function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "dark", setTheme = () => {}, isRefreshing = false, loadError = null, onRetry, autoOpenPriority1 = 0, onAutoOpenHandled, softDeleteLead, autoOpenLead = null, onAutoOpenLeadHandled = () => {}, autoOpenNewLead = 0, onNewLeadHandled = () => {}, onOpenComando = null, onOpenCopilotForLead }) {
+function CRM({ oc, co, leadsData, nonCommercialStages, propertyReports, setLeadsData, theme = "dark", setTheme = () => {}, isRefreshing = false, loadError = null, onRetry, autoOpenPriority1 = 0, onAutoOpenHandled, softDeleteLead, autoOpenLead = null, onAutoOpenLeadHandled = () => {}, autoOpenNewLead = 0, onNewLeadHandled = () => {}, onOpenComando = null, onOpenCopilotForLead }) {
   const { user } = useAuth();
   const { config: clientConfig, clientId, isFeatureEnabled } = useClient();
   const { cfg: railsCfg, cargando: railsCargando, error: railsError, recargar: recargarRails } = useRailsConfig();
@@ -946,7 +946,6 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
       is_new:           withScore.isNew ?? withScore.is_new ?? false,
       budget:           withScore.budget,
       presupuesto:      withScore.presupuesto || 0,
-      project:          withScore.p ?? withScore.project,
       campaign:         withScore.campana ?? withScore.campaign,
       source:           withScore.source,
       next_action:      withScore.nextAction ?? withScore.next_action,
@@ -996,6 +995,9 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
       tasks:            Array.isArray(withScore.tasks) ? withScore.tasks : [],
       playbook:         Array.isArray(withScore.playbook) ? withScore.playbook : [],
     };
+
+    const project = withScore.p ?? withScore.project ?? null;
+    if (project !== (prev?.p ?? prev?.project ?? null)) payload.project = project;
 
     // notas: SOLO se persiste si cambió respecto a la copia en memoria. Evita que una
     // edición de etapa / próxima acción (que arrastra una copia vieja del lead con
@@ -1067,6 +1069,18 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
   // saveNotes — updateLead ya re-sincroniza notesLead/selectedLead/analyzingLead
   // con el resultado recomputado (score, actionHistory). El setNotesLead(u)
   // anterior pisaba ese resultado con el draft sin recomputar — bug latente.
+  const reconcileLinkedProperty = (saved) => {
+    if (saved.organization_id !== user?.organizationId) return;
+    const reconcile = current => current?.id === saved.id
+      ? { ...current, p: saved.project, project: saved.project, updated_at: saved.updated_at }
+      : current;
+    leadsDataRef.current = leadsDataRef.current.map(reconcile);
+    setLeadsData(current => current.map(reconcile));
+    setSelectedLead(reconcile);
+    setNotesLead(reconcile);
+    setAnalyzingLead(reconcile);
+  };
+
   const saveNotes = (newNotas) => { updateLead({ ...notesLead, notas: newNotas }); };
   const copyLeadToClipboard = (lead) => {
     navigator.clipboard?.writeText(buildTelegramSummary(lead)).then(() => {
@@ -6036,6 +6050,7 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
         onSave={saveNotes}
         onUpdate={updateLead}
         onOpenCopilot={onOpenCopilotForLead}
+        onLinkedProperty={propertyReports ? reconcileLinkedProperty : undefined}
         asesoresMaster={asesoresMaster}
         currentUserName={user?.name || null}
         discoverySimplified={clientConfig?.crm?.discoverySimplified === true}
