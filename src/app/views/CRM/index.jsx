@@ -185,6 +185,12 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
   const [filterAsesor, setFilterAsesor] = useState("TODO");
   const [followUpFilter, setFollowUpFilter] = useState("all");
   const [searchQ, setSearchQ]           = useState("");
+  const clearFilters = () => {
+    setFilterStage("TODO");
+    setFilterAsesor("TODO");
+    setSearchQ("");
+    setFollowUpFilter("all");
+  };
   // searchQ alimenta el input (instantáneo). El filtrado pesado de sortedLeads
   // usa la versión debounced para no recalcular en cada tecla con miles de leads.
   const debouncedSearch = useDebounced(searchQ, 200);
@@ -4339,7 +4345,7 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
 
           {/* Clear filters */}
           {(filterStage !== "TODO" || filterAsesor !== "TODO" || searchQ || followUpFilter !== "all") && (
-            <button onClick={() => { setFilterStage("TODO"); setFilterAsesor("TODO"); setSearchQ(""); setFollowUpFilter("all"); }}
+            <button onClick={clearFilters}
               style={{
                 height: isMobile ? 44 : 32, padding: "0 14px", borderRadius: isMobile ? 12 : 9,
                 background: "transparent",
@@ -5131,7 +5137,7 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
                 </div>
                 <p style={{ fontSize: 15, fontWeight: 400, color: T.txt2, fontFamily: fontDisp, marginBottom: 8 }}>Sin resultados</p>
                 <p style={{ fontSize: 12.5, color: T.txt3, marginBottom: 20 }}>Intenta con otro término, etapa o asesor</p>
-                <button onClick={() => { setFilterStage("TODO"); setFilterAsesor("TODO"); setSearchQ(""); }} style={{ padding: "8px 20px", borderRadius: 10, background: T.glass, border: `1px solid ${T.border}`, color: T.txt2, fontSize: 12.5, cursor: "pointer", fontFamily: font, transition: "all 0.18s" }}
+                <button onClick={clearFilters} style={{ padding: "8px 20px", borderRadius: 10, background: T.glass, border: `1px solid ${T.border}`, color: T.txt2, fontSize: 12.5, cursor: "pointer", fontFamily: font, transition: "all 0.18s" }}
                   onMouseEnter={e => { e.currentTarget.style.background = T.glassH; e.currentTarget.style.color = T.txt; }}
                   onMouseLeave={e => { e.currentTarget.style.background = T.glass; e.currentTarget.style.color = T.txt2; }}
                 >Limpiar todos los filtros</button>
