@@ -35,6 +35,7 @@ import { AI_AGENTS, AI_AGENT_LIST } from "../../constants/agents";
 import { STAGES, stgC, getBusinessLine } from "../../constants/pipeline";
 import { L } from "../../constants/labels";
 import LeadNotesTimeline from "./LeadNotesTimeline";
+import LeadPropertyPicker from "./LeadPropertyPicker";
 import { getEntityHistory, fieldLabel, actionLabel } from "../../../lib/audit";
 import { canTriggerIaActions } from "../../../lib/iagents-actions";
 import LeadDiscoveryPanel from "./LeadDiscoveryPanel";
@@ -3508,7 +3509,7 @@ const DiscoveryGeneralData = ({ lead, onUpdate, T = P, isLight = false }) => {
   );
 };
 
-const NotesModal = ({ lead, onClose, onSave, onUpdate, onOpenCopilot, onSwitchTab, onShowHistory, onDelete, asesoresMaster = [], currentUserName = null, discoverySimplified = false, projectMode = false, centered = false, T = P }) => {
+const NotesModal = ({ lead, onClose, onSave, onUpdate, onOpenCopilot, onLinkedProperty, onSwitchTab, onShowHistory, onDelete, asesoresMaster = [], currentUserName = null, discoverySimplified = false, projectMode = false, centered = false, T = P }) => {
   const isMobile = useIsMobile();
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Llamadas programadas (Retell) — pendientes para este lead.
@@ -3907,6 +3908,10 @@ const NotesModal = ({ lead, onClose, onSave, onUpdate, onOpenCopilot, onSwitchTa
 
           {/* 1. PRÓXIMA ACCIÓN — hero mint, lo primero accionable */}
           <NextActionHero lead={lead} T={T} onUpdate={onUpdate} projectMode={projectMode} />
+
+          {onLinkedProperty && getBusinessLine(lead.st ?? lead.stage)?.id === "bienes_raices" && (
+            <LeadPropertyPicker key={`${notesUser?.organizationId}:${lead.id}`} lead={lead} onSaved={onLinkedProperty} T={T} />
+          )}
 
           {/* 1.5. PERFILAMIENTO IA — perfilamiento extraído por Retell desde
               la llamada de voz. Solo aparece si discovery_data tiene contenido

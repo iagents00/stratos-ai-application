@@ -56,14 +56,14 @@ columna, estos son los archivos que hay que revisar.
 | Tabla | Archivos | Dónde se usa |
 |---|---|---|
 | `profiles` | 13 | `app/features/ISpace/useBoard.js` · `app/views/CRM/index.jsx` · `app/views/Caja.jsx` _+10_ |
-| `leads` | 7 | `app/App.jsx` · `app/views/CRM/index.jsx` · `app/views/Caja.jsx` _+4_ |
+| `leads` | 8 | `app/App.jsx` · `app/views/CRM/LeadPropertyPicker.jsx` · `app/views/CRM/index.jsx` _+5_ |
 | `evidencia` | 6 | `app/views/CRM/LeadDocuments.jsx` · `app/views/Caja.jsx` · `app/views/ChatEquipo.jsx` _+3_ |
 | `organizations` | 6 | `app/App.jsx` · `app/views/CompanyDrive.jsx` · `app/views/LandingPages/index.jsx` _+3_ |
 | `team_expenses` | 4 | `app/views/Caja.jsx` · `app/views/Copilot.jsx` · `app/views/FinanzasAdmin.jsx` _+1_ |
+| `catalogo_proyectos` | 3 | `app/views/CRM/LeadPropertyPicker.jsx` · `app/views/ERP.jsx` · `app/views/LandingPages/index.jsx` |
 | `mkt_tasks` | 3 | `app/features/ISpace/useBoard.js` · `app/views/Marketing.jsx` · `app/views/PlanSemanal.jsx` |
 | `proactive_reminders` | 3 | `lib/llamadas.js` · `lib/recordatorios-locales.js` · `lib/telegram.js` |
 | `team_actions` | 3 | `app/App.jsx` · `app/features/MetaPanel/index.jsx` · `app/views/ProductividadTab.jsx` |
-| `catalogo_proyectos` | 2 | `app/views/ERP.jsx` · `app/views/LandingPages/index.jsx` |
 | `expediente_items` | 2 | `app/views/CRM/LeadChatHistory.jsx` · `app/views/CRM/LeadNotesTimeline.jsx` |
 | `mkt_brands` | 2 | `app/features/ISpace/useBoard.js` · `app/views/Marketing.jsx` |
 | `mkt_projects` | 2 | `app/features/ISpace/useBoard.js` · `app/views/Marketing.jsx` |
@@ -193,8 +193,8 @@ casa; por eso mismo son los que más cuidado piden.
 | Archivo | Archivos que lo importan |
 |---|---|
 | `design-system/tokens.js` | **98** |
-| `lib/supabase.js` | **45** |
-| `hooks/useAuth.js` | **37** |
+| `lib/supabase.js` | **46** |
+| `hooks/useAuth.js` | **38** |
 | `hooks/useViewport.js` | **30** |
 | `hooks/useClient.js` | **20** |
 | `guest/native.js` | **20** |

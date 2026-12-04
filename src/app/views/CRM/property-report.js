@@ -2,6 +2,18 @@ import { dateInputValue, resolveDateRange, timestampInRange } from "./date-range
 
 const propertyKey = name => String(name || "").normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("es-MX");
 
+export function uniqueCatalogNames(rows) {
+  const counts = new Map();
+  for (const row of rows) {
+    const key = propertyKey(row.desarrollo);
+    if (!key) continue;
+    const previous = counts.get(key);
+    counts.set(key, { name: row.desarrollo.trim(), count: (previous?.count ?? 0) + 1 });
+  }
+  return [...counts.values()].filter(row => row.count === 1).map(row => row.name)
+    .sort((left, right) => left.localeCompare(right, "es-MX"));
+}
+
 export function propertyReport({ property, leads, from, to }) {
   if (!propertyKey(property) || !from || !to || from > to) return "";
   const range = resolveDateRange("custom", from, to);

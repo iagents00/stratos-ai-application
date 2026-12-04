@@ -136,3 +136,23 @@ test('standard company modules release selects the exact 4.9.10 build and public
  const writes=m.calls.filter(x=>x.method==='PATCH'&&x.path.includes('appStoreVersionLocalizations'));
  assert.ok(writes.some(x=>x.body.data.attributes.whatsNew.includes('Mi Drive')));
 });
+
+test("TestFlight preflight checks identity and active iOS access before signing", async () => {
+  const { checkTestFlight } = await import("../scripts/ops/appstore-testflight-preflight.mjs");
+  const paths = [];
+  const app = { data: { id: "6804826565", attributes: { bundleId: "com.stratoscapitalgroup.crm" } } };
+  const result = await checkTestFlight(async (method, path) => {
+    assert.equal(method, "GET");
+    paths.push(path);
+    return paths.length === 1 ? app : { data: [] };
+  });
+  assert.equal(result.bundleId, "com.stratoscapitalgroup.crm");
+  assert.match(paths[1], /appStoreVersions\?filter\[platform\]=IOS/);
+
+  await assert.rejects(checkTestFlight(async () => ({ data: { id: "6804826565", attributes: { bundleId: "otro" } } })),
+    /identificador de Stratos/);
+  await assert.rejects(checkTestFlight(async (method, path) => {
+    if (path.includes("appStoreVersions")) throw new Error("REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED");
+    return app;
+  }), /REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED/);
+});
