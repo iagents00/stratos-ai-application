@@ -574,7 +574,7 @@ export default function WhatsAppInbox({ T = P, isLight = false, inbox, openLead,
                 a A, y el envío con conversationId viejo mientras carga). */}
             <LeadWhatsAppChat
               key={selected.lead_id}
-              lead={{ id: selected.lead_id, n: selected.lead_name, name: selected.lead_name }}
+              lead={{ id: selected.lead_id, n: selected.lead_name, name: selected.lead_name, phone: selected.lead_phone }}
               T={T}
               isLight={isLight}
               fill

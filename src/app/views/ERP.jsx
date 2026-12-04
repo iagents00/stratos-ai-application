@@ -8,6 +8,8 @@ import {
 import { CATALOGO_SECCIONES } from "../data/catalogoProyectos";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../hooks/useAuth";
+import PropertyReportPanel from "./CRM/PropertyReportPanel";
+import { commercialLeads } from "./CRM/command-metrics.js";
 
 // Solo se MUESTRAN estas secciones del catálogo (control = pestaña "DRIVES DC" del Sheet).
 // Las demás propiedades quedan guardadas en la data pero ocultas en la UI (y en el bot de Telegram).
@@ -97,7 +99,7 @@ const ADD_EMPTY = {
   entrega: "", masterbroker: "", contacto: "", drive: "", maps: "",
 };
 
-const ERP = ({ oc, T: _T }) => {
+const ERP = ({ oc, T: _T, reportLeads, nonCommercialStages }) => {
   const isLight = !!_T && _T?.bg !== P.bg;
   const T = _T || P;
   const { user } = useAuth();
@@ -125,7 +127,7 @@ const ERP = ({ oc, T: _T }) => {
       .order("created_at", { ascending: false })
       .then(({ data, error }) => {
         if (!vivo) return;
-        if (!error && data) setCatalogRows(data.map(r => ({ ...r, entregaComo: r.entrega_como, _app: r.origen === "app" })));
+        if (!error && data) setCatalogRows(data.map(r => ({ ...r, entregaComo: r.entrega_como, _app: r.origen === "app" || String(r.origen || "").startsWith("admin-append:") })));
         else { setCatalogRows([]); setCatalogError("No se pudo cargar el catálogo. Vuelve a abrir Proyectos para reintentar."); }
         setLoadedCatalogOrgId(orgId);
       }).catch(() => { if (vivo) setCatalogError("No se pudo cargar el catálogo. Vuelve a abrir Proyectos para reintentar."); });
@@ -177,6 +179,7 @@ const ERP = ({ oc, T: _T }) => {
     return [{ id: "top-desarrollos", nombre: "Catálogo", items: [] }];
   }, [activeCatalogRows, loadedCatalogOrgId, orgId]);
 
+  const [showReport, setShowReport] = useState(false);
   const [secId, setSecId] = useState("top-desarrollos");
   const [q, setQ] = useState("");
   const [zona, setZona] = useState("");             // zona canónica seleccionada ("" = todas)
@@ -192,6 +195,9 @@ const ERP = ({ oc, T: _T }) => {
     [secId, sections]
   );
   const secItems = useMemo(() => sec?.items || [], [sec]);
+  const catalogOptions = useMemo(() => [...new Set(sections.flatMap(group => group.items.map(item => item.desarrollo).filter(Boolean)))]
+    .sort((a, b) => a.localeCompare(b, "es-MX")), [sections]);
+
 
   const kpis = useMemo(() => {
     const all = sections.flatMap((s) => s.items);
@@ -325,6 +331,17 @@ const ERP = ({ oc, T: _T }) => {
         </div>
       </div>}
 
+      {Array.isArray(reportLeads) && (
+        <G np T={T}>
+          <button type="button" aria-expanded={showReport} onClick={() => setShowReport(open => !open)} style={{
+            margin: 16, minHeight: 42, padding: "0 14px", borderRadius: 9, border: `1px solid ${T.border}`,
+            background: T.glass, color: T.txt, fontFamily: fontDisp, cursor: "pointer",
+          }}>Informe al propietario</button>
+          {showReport && <PropertyReportPanel key={orgId} properties={catalogOptions}
+            leads={commercialLeads(reportLeads, nonCommercialStages)} T={T} />}
+        </G>
+      )}
+
       {/* Catálogo */}
       <G np T={T}>
         {/* Header + secciones */}
@@ -409,7 +426,7 @@ const ERP = ({ oc, T: _T }) => {
                 {campo("contacto", "Contacto (tel y nombre)")}
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))", gap: 8 }}>
-                {campo("drive", "Link carpeta Drive (opcional)")}
+                {campo("drive", "Enlace de material comercial (opcional)")}
                 {campo("maps", "Link Google Maps (opcional)")}
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>

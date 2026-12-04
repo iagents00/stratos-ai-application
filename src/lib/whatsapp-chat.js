@@ -45,7 +45,7 @@ export const WA_STUCK_MS = 60 * 1000;
  * cliente — ascending+limit devolvería los más viejos y en hilos largos los
  * mensajes nuevos desaparecerían (y la ventana 24h se calcularía mal).
  */
-export async function fetchWhatsAppThread(leadId) {
+export async function fetchWhatsAppThread(leadId, { includeOutbox = true } = {}) {
   const [msgsRes, outboxRes] = await Promise.all([
     supabase
       .from("whatsapp_messages")
@@ -55,12 +55,12 @@ export async function fetchWhatsAppThread(leadId) {
       .eq("lead_id", leadId)
       .order("message_created_at", { ascending: false })
       .limit(500),
-    supabase
+    includeOutbox ? supabase
       .from("whatsapp_outbox")
       .select("id, content, status, error, chatwoot_message_id, sender_name, created_at, updated_at, media_type, media_filename")
       .eq("lead_id", leadId)
       .order("created_at", { ascending: false })
-      .limit(100),
+      .limit(100) : { data: [], error: null },
   ]);
   return {
     messages: Array.isArray(msgsRes.data) ? [...msgsRes.data].reverse() : [],

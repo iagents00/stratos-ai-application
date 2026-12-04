@@ -197,16 +197,16 @@ casa; por eso mismo son los que más cuidado piden.
 | `hooks/useAuth.js` | **37** |
 | `hooks/useViewport.js` | **30** |
 | `hooks/useClient.js` | **20** |
+| `guest/native.js` | **20** |
 | `app/SharedComponents.jsx` | **20** |
-| `guest/native.js` | **19** |
-| `app/views/CRM/date-range.js` | **13** |
+| `app/views/CRM/date-range.js` | **14** |
 | `lib/whatsapp-admin.js` | **9** |
 | `app/views/CRM/zoom-metrics.js` | **9** |
 | `app/components/Logo.jsx` | **8** |
 | `lib/common-entry.js` | **7** |
-| `app/views/CRM/command-metrics.js` | **6** |
-| `lib/utils.js` | **5** |
-| `lib/offline-mode.js` | **4** |
+| `app/views/CRM/command-metrics.js` | **7** |
+| `lib/utils.js` | **6** |
+| `app/constants/pipeline.js` | **5** |
 
 ---
 

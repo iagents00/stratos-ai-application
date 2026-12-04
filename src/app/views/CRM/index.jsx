@@ -38,7 +38,7 @@ import MiDia from "../MiDia";
 import { useTeam } from "../../../hooks/useTeam";
 import { P, LP, font, fontDisp } from "../../../design-system/tokens";
 import { G, KPI, Pill, Ico, ChipSelect } from "../../SharedComponents";
-import { parseBudget, formatBudget, buildTelegramSummary, fmtNow, genId, formatFechaLarga, compareZoomProximity, fmtFechaCortaISO } from "../../../lib/utils";
+import { parseBudget, formatBudget, buildTelegramSummary, fmtNow, genId, formatFechaLarga, compareZoomProximity, fmtFechaCortaISO, parseFechaToTime } from "../../../lib/utils";
 import { StratosAtom, StratosAtomHex } from "../../components/Logo";
 import HistoryDrawer from "../../components/HistoryDrawer";
 import SuggestActionsModal from "../../components/SuggestActionsModal";
@@ -67,6 +67,7 @@ import {
 } from "./components";
 import AdvisorMetrics from "./AdvisorMetrics";
 import { commercialLeads } from "./command-metrics.js";
+import { followUpState } from "./follow-up.js";
 import ScheduledCallBadge from "./ScheduledCallBadge";
 import { zoomEventsOf } from "./zoom-metrics";
 import { useScheduledCalls } from "../../../hooks/useScheduledCalls";
@@ -130,7 +131,7 @@ function useDebounced(value, ms = 200) {
   return debounced;
 }
 
-function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "dark", setTheme = () => {}, isRefreshing = false, loadError = null, onRetry, autoOpenPriority1 = 0, onAutoOpenHandled, softDeleteLead, autoOpenLead = null, onAutoOpenLeadHandled = () => {}, autoOpenNewLead = 0, onNewLeadHandled = () => {}, onOpenComando = null }) {
+function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "dark", setTheme = () => {}, isRefreshing = false, loadError = null, onRetry, autoOpenPriority1 = 0, onAutoOpenHandled, softDeleteLead, autoOpenLead = null, onAutoOpenLeadHandled = () => {}, autoOpenNewLead = 0, onNewLeadHandled = () => {}, onOpenComando = null, onOpenCopilotForLead }) {
   const { user } = useAuth();
   const { config: clientConfig, clientId, isFeatureEnabled } = useClient();
   const { cfg: railsCfg, cargando: railsCargando, error: railsError, recargar: recargarRails } = useRailsConfig();
@@ -182,6 +183,7 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
   const [sortDir, setSortDir]           = useState("desc");
   const [filterStage, setFilterStage]   = useState("TODO");
   const [filterAsesor, setFilterAsesor] = useState("TODO");
+  const [followUpFilter, setFollowUpFilter] = useState("all");
   const [searchQ, setSearchQ]           = useState("");
   // searchQ alimenta el input (instantáneo). El filtrado pesado de sortedLeads
   // usa la versión debounced para no recalcular en cada tecla con miles de leads.
@@ -1446,6 +1448,7 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
   const urgColor = (d) => d >= 10 ? T.violet : d >= 5 ? T.cyan : T.emerald;
 
   const sortedLeads = useMemo(() => {
+    const sortNow = Date.now();
     let data = boardLeads.filter(l => {
       // Folding insensible a acentos: "hector zarate" debe encontrar a
       // "Héctor Zárate". Sin esto, .includes() compara é≠e y el asesor no
@@ -1470,7 +1473,9 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
       // pestañas de etapa/asesor filtran normal para navegar.
       const matchStage = !!q || filterStage === "TODO" || l.st === filterStage;
       const matchAsesor = !!q || filterAsesor === "TODO" || l.asesor === filterAsesor;
-      return matchQ && matchStage && matchAsesor;
+      const matchFollowUp = followUpFilter === "all"
+        || (followUpFilter === "priority" ? pinnedIds.has(l.id) : followUpState(l, sortNow) === followUpFilter);
+      return matchQ && matchStage && matchAsesor && matchFollowUp;
     });
     // Mapa de índice original → posición. Lo usamos como tiebreaker dentro
     // del grupo isNew: addNewLead prepende, así que el más reciente tiene
@@ -1478,7 +1483,6 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
     const idxOf = new Map(data.map((l, i) => [l.id, i]));
     // "Ahora" estable para todo el sort por proximidad de Zoom (un solo Date.now
     // para que la comparación sea consistente y no cruce medianoche a mitad).
-    const sortNow = Date.now();
     return [...data].sort((a, b) => {
       // 0. Cliente registrado en esta sesión SIEMPRE en posición #1.
       if (justRegisteredId && a.id === justRegisteredId) return -1;
@@ -1542,11 +1546,11 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
       if (av > bv) return sortDir === "asc" ? 1 : -1;
       return 0;
     });
-  }, [boardLeads, sortField, sortDir, filterStage, filterAsesor, debouncedSearch, pinnedIds, pinnedOrder]);
+  }, [boardLeads, sortField, sortDir, filterStage, filterAsesor, debouncedSearch, pinnedIds, pinnedOrder, followUpFilter, justRegisteredId]);
 
   // Windowing: reiniciar el límite de render cuando cambia el set de resultados
   // (búsqueda/filtro/orden), para no quedar pintando miles de filas tras filtrar.
-  useEffect(() => { setListLimit(LIST_PAGE); }, [debouncedSearch, filterStage, filterAsesor, sortField, sortDir]);
+  useEffect(() => { setListLimit(LIST_PAGE); }, [debouncedSearch, filterStage, filterAsesor, sortField, sortDir, followUpFilter]);
 
   // Windowing: crecer el límite cuando el centinela del fondo entra en viewport.
   // rootMargin grande → precarga la siguiente página antes de llegar al borde,
@@ -1871,6 +1875,10 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
       };
     }
 
+    const nextActionText = draft.nextAction?.trim();
+    const nextActionTime = nextActionText ? parseFechaToTime(draft.nextActionLocal) : null;
+    const nextActionISO = nextActionTime === null ? null : new Date(nextActionTime).toISOString();
+
     const payload = {
       id:               localId,
       name:             draft.n.trim(),
@@ -1886,11 +1894,11 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
       campaign:         draft.campana || null,
       source:           draft.source || "manual",
       next_action:      zoomFields ? zoomFields.nextAction : (draft.nextAction?.trim() || "Primer contacto en las próximas 24 horas"),
-      next_action_date: zoomFields ? zoomFields.rawDateTime : "Hoy",
+      next_action_date: zoomFields ? zoomFields.rawDateTime : (nextActionText ? nextActionISO : "Hoy"),
       // El RPC create_lead (mig. 008) hoy NO persiste next_action_at; lo mandamos
       // igual por claridad/forward-compat. La fecha de la cita se preserva vía
       // next_action_date (crudo), de donde el fetch la reconstruye.
-      next_action_at:   zoomFields ? zoomFields.nextActionAtISO : null,
+      next_action_at:   zoomFields ? zoomFields.nextActionAtISO : nextActionISO,
       last_activity:    "Registro manual",
       days_inactive:    0,
       seguimientos:     0,
@@ -1912,10 +1920,10 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
       bio: "Cliente recién registrado. Pendiente primer contacto.", risk: "Sin información suficiente aún.",
       friction: "Medio",
       nextAction: zoomFields ? zoomFields.nextAction : (draft.nextAction?.trim() || "Primer contacto en las próximas 24 horas"),
-      nextActionDate: zoomFields ? zoomFields.display : "Hoy",
+      nextActionDate: zoomFields ? zoomFields.display : (nextActionText ? (formatFechaLarga(nextActionISO) || "") : "Hoy"),
       // Para getZoomTime / orden por proximidad sobre el objeto local recién creado.
-      next_action_date: zoomFields ? zoomFields.rawDateTime : undefined,
-      next_action_at: zoomFields ? zoomFields.nextActionAtISO : undefined,
+      next_action_date: zoomFields ? zoomFields.rawDateTime : nextActionISO,
+      next_action_at: zoomFields ? zoomFields.nextActionAtISO : nextActionISO,
       lastActivity: "Registro manual", daysInactive: 0,
       email: draft.email || "",
       notas: notasVal,
@@ -3813,6 +3821,14 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
                   onFocus={focusOn}
                   onBlur={e => focusOff(e)}
                 />
+                {newLead.nextAction?.trim() && !isAppointmentStage(newLead.st) && (
+                  <label style={{ display: "grid", gap: 4, marginTop: 8, color: T.txt2, fontSize: 12 }}>
+                    Fecha y hora (opcional)
+                    <input type="datetime-local" value={newLead.nextActionLocal || ""}
+                      onChange={e => setNewLead(p => ({ ...p, nextActionLocal: e.target.value }))}
+                      style={{ ...inputStyle, minWidth: 0, paddingRight: 14 }} />
+                  </label>
+                )}
               </div>
               <div>
                 <label style={labelStyle}>
@@ -4305,9 +4321,25 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
             );
           })()}
 
+          <div style={{ position: "relative", display: "flex", width: isMobile ? "100%" : "auto" }}>
+            <select aria-label="Filtrar seguimiento" value={followUpFilter} onChange={e => setFollowUpFilter(e.target.value)}
+              style={{
+                width: "100%", height: isMobile ? 44 : 32, padding: "0 34px 0 12px",
+                appearance: "none", borderRadius: 9, border: `1px solid ${T.border}`,
+                color: T.txt, background: T.glass, fontFamily: fontDisp, fontSize: isMobile ? 14 : 12,
+              }}>
+              <option value="all">Todos los seguimientos</option>
+              <option value="priority">Marcados en prioridad</option>
+              <option value="overdue">Acción vencida</option>
+              <option value="missing">Sin próxima acción</option>
+              <option value="unscheduled">Próxima acción sin fecha</option>
+            </select>
+            <ChevronDown size={12} aria-hidden="true" style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
+          </div>
+
           {/* Clear filters */}
-          {(filterStage !== "TODO" || filterAsesor !== "TODO" || searchQ) && (
-            <button onClick={() => { setFilterStage("TODO"); setFilterAsesor("TODO"); setSearchQ(""); }}
+          {(filterStage !== "TODO" || filterAsesor !== "TODO" || searchQ || followUpFilter !== "all") && (
+            <button onClick={() => { setFilterStage("TODO"); setFilterAsesor("TODO"); setSearchQ(""); setFollowUpFilter("all"); }}
               style={{
                 height: isMobile ? 44 : 32, padding: "0 14px", borderRadius: isMobile ? 12 : 9,
                 background: "transparent",
@@ -5997,6 +6029,7 @@ function CRM({ oc, co, leadsData, nonCommercialStages, setLeadsData, theme = "da
         onClose={() => setNotesLead(null)}
         onSave={saveNotes}
         onUpdate={updateLead}
+        onOpenCopilot={onOpenCopilotForLead}
         asesoresMaster={asesoresMaster}
         currentUserName={user?.name || null}
         discoverySimplified={clientConfig?.crm?.discoverySimplified === true}

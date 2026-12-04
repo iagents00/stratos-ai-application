@@ -38,6 +38,7 @@ import { P, font, fontDisp } from "../../../design-system/tokens";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../hooks/useAuth";
 import { useClient } from "../../../hooks/useClient";
+import { hrefWhatsApp } from "../../../lib/telefono";
 import {
   fetchWhatsAppThread,
   mergeThread,
@@ -173,6 +174,7 @@ export default function LeadWhatsAppChat({ lead, T = P, isLight = false, threadM
   const [messages, setMessages] = useState([]);
   const [outbox, setOutbox] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [threadError, setThreadError] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(null);
@@ -204,18 +206,23 @@ export default function LeadWhatsAppChat({ lead, T = P, isLight = false, threadM
       setOutbox([]);
       return;
     }
+    setLoading(true);
+    setMessages([]);
+    setOutbox([]);
+    setThreadError(false);
     let cancelled = false;
     let debounceTimer = null;
 
     const load = async () => {
       const seq = ++loadSeqRef.current;
-      const t = await fetchWhatsAppThread(lead.id);
+      const t = await fetchWhatsAppThread(lead.id, { includeOutbox: !readOnly });
       if (cancelled || seq !== loadSeqRef.current) return; // respuesta vieja: descartar
       if (!t.error) {
         // Un blip de red no debe borrar el hilo visible: solo pisar con datos buenos.
         setMessages(t.messages);
         setOutbox(t.outbox);
       }
+      setThreadError(Boolean(t.error));
       setLoading(false);
     };
     loadRef.current = load;
@@ -227,19 +234,21 @@ export default function LeadWhatsAppChat({ lead, T = P, isLight = false, threadM
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(load, REALTIME_DEBOUNCE_MS);
     };
-    const ch = supabase
+    let ch = supabase
       .channel(`wa_chat_${lead.id}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "whatsapp_messages", filter: `lead_id=eq.${lead.id}` },
         onRealtimeEvent
-      )
-      .on(
+      );
+    if (!readOnly) {
+      ch = ch.on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "whatsapp_outbox", filter: `lead_id=eq.${lead.id}` },
         onRealtimeEvent
-      )
-      .subscribe();
+      );
+    }
+    ch.subscribe();
 
     // Respaldo por si realtime se cae; no trabaja con la pestaña oculta.
     const tick = () => {
@@ -253,7 +262,7 @@ export default function LeadWhatsAppChat({ lead, T = P, isLight = false, threadM
       supabase.removeChannel(ch);
       clearInterval(pollTimer);
     };
-  }, [lead?.id, canQuery]);
+  }, [lead?.id, canQuery, readOnly]);
 
   /* ── Derivados ──────────────────────────────────────────────────────────── */
   const thread = useMemo(() => mergeThread(messages, outbox), [messages, outbox]);
@@ -265,6 +274,12 @@ export default function LeadWhatsAppChat({ lead, T = P, isLight = false, threadM
     [messages]
   );
   const hasThread = messages.length > 0;
+  const phone = String(lead?.phone ?? "").trim();
+  const digits = phone.replace(/[^0-9]/g, "");
+  const whatsappUrl = readOnly && /^\+?[0-9 ()-]+$/.test(phone)
+    && digits.length >= (phone.startsWith("+") ? 8 : 11) && digits.length <= 15
+    ? hrefWhatsApp(`+${digits.replace(/^521(\d{10})$/, "52$1")}`) : null;
+  const hasBusinessReply = messages.some(message => message.direction === "out");
   const canSend = !readOnly && canQuery && hasThread && windowOpen && conversationId != null && orgId != null;
 
   // Autoscroll SOLO si el usuario estaba pegado al fondo (no arrastrarlo
@@ -584,7 +599,7 @@ export default function LeadWhatsAppChat({ lead, T = P, isLight = false, threadM
             <span style={{ fontWeight: 400, color: T.txt3, marginLeft: 4 }}>· {thread.length}</span>
           )}
         </span>
-        {hasThread && (
+        {hasThread && !readOnly && (
           <span
             style={{
               display: "inline-flex", alignItems: "center", gap: 4,
@@ -622,6 +637,10 @@ export default function LeadWhatsAppChat({ lead, T = P, isLight = false, threadM
       ) : loading ? (
         <div style={{ padding: "10px 4px", fontSize: 12.5, color: T.txt3, fontFamily: font }}>
           Cargando conversación…
+        </div>
+      ) : threadError && !hasThread ? (
+        <div role="status" style={{ padding: "10px 4px", fontSize: 12.5, color: T.txt3, fontFamily: font }}>
+          No pudimos consultar esta conversación. <button type="button" onClick={() => loadRef.current()}>Reintentar</button>
         </div>
       ) : !hasThread ? (
         <div
@@ -742,19 +761,7 @@ export default function LeadWhatsAppChat({ lead, T = P, isLight = false, threadM
 
           {/* Composer / aviso de ventana — flexShrink 0: en modo fill jamás se
               comprime ni se pierde (el hilo es el único que scrollea). */}
-          {readOnly && hasThread ? (
-            <div
-              style={{
-                marginTop: 10, flexShrink: 0, padding: "10px 12px", borderRadius: 10,
-                background: T.accentS, border: `1px solid ${T.accentB}`,
-                fontSize: 12, color: T.txt2, fontFamily: font, lineHeight: 1.5,
-                display: "flex", alignItems: "flex-start", gap: 8,
-              }}
-            >
-              <Lock size={13} style={{ flexShrink: 0, marginTop: 1 }} />
-              <span><strong>Solo lectura.</strong> El equipo responde desde WhatsApp Business; Stratos registra automáticamente la conversación y actualiza el lead.</span>
-            </div>
-          ) : canSend ? (
+          {!readOnly && (canSend ? (
             <div style={{ marginTop: 10, flexShrink: 0 }}>
               {/* Chip del archivo elegido (aún no enviado) — el audio se puede
                   escuchar antes de mandarlo */}
@@ -936,8 +943,26 @@ export default function LeadWhatsAppChat({ lead, T = P, isLight = false, threadM
                 escriba de nuevo.
               </span>
             </div>
-          ) : null}
+          ) : null)}
         </>
+      )}
+      {readOnly && canQuery && (
+        <div style={{
+          flexShrink: 0, marginTop: 10, padding: "10px 12px", borderRadius: 10,
+          background: T.accentS, border: `1px solid ${T.accentB}`,
+          display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 12px",
+          fontSize: 12, color: T.txt2, fontFamily: font, lineHeight: 1.5,
+        }}>
+          <div style={{ flex: "1 1 180px" }}>
+            <strong>Solo lectura</strong> · Responde en WhatsApp Business.
+            {hasThread && !hasBusinessReply && <div>El historial aún no muestra respuestas salientes.</div>}
+          </div>
+          {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer"
+            style={{
+              display: "inline-flex", alignItems: "center", gap: 6, minHeight: 40, padding: "0 12px",
+              borderRadius: 8, border: `1px solid ${T.accentB}`, color: T.txt, textDecoration: "none",
+            }}><MessageCircle size={14} aria-hidden="true" /> Abrir WhatsApp</a>}
+        </div>
       )}
     </div>
   );

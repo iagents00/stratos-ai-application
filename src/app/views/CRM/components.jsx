@@ -3508,7 +3508,7 @@ const DiscoveryGeneralData = ({ lead, onUpdate, T = P, isLight = false }) => {
   );
 };
 
-const NotesModal = ({ lead, onClose, onSave, onUpdate, onSwitchTab, onShowHistory, onDelete, asesoresMaster = [], currentUserName = null, discoverySimplified = false, projectMode = false, centered = false, T = P }) => {
+const NotesModal = ({ lead, onClose, onSave, onUpdate, onOpenCopilot, onSwitchTab, onShowHistory, onDelete, asesoresMaster = [], currentUserName = null, discoverySimplified = false, projectMode = false, centered = false, T = P }) => {
   const isMobile = useIsMobile();
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Llamadas programadas (Retell) — pendientes para este lead.
@@ -4008,6 +4008,13 @@ const NotesModal = ({ lead, onClose, onSave, onUpdate, onSwitchTab, onShowHistor
               );
             })()}
 
+            {onOpenCopilot && (
+              <button type="button" onClick={() => { flushSave(); onOpenCopilot(lead); }} style={{
+                marginTop: 10, minHeight: 42, padding: "0 12px", borderRadius: 9,
+                background: T.glass, border: `1px solid ${T.border}`, color: T.txt, fontFamily: font, cursor: "pointer",
+              }}>Abrir Copilot con esta ficha</button>
+            )}
+
             {/* CTA primario "+ Agregar nota adicional" + toggle subtle de
                 cronograma. El CTA expande la timeline y arranca el flujo de
                 captura en LeadNotesTimeline vía addNoteTrigger. */}
@@ -4051,7 +4058,7 @@ const NotesModal = ({ lead, onClose, onSave, onUpdate, onSwitchTab, onShowHistor
                 (compat con clientes que no tienen el toggle). */}
             {showMoreNotes && (
               <div style={{ marginTop: 12 }}>
-                <LeadNotesTimeline lead={lead} T={T} isLight={isLight} autoStartAdding={addNoteTrigger} />
+                <LeadNotesTimeline key={lead.id} lead={lead} T={T} isLight={isLight} autoStartAdding={addNoteTrigger} />
               </div>
             )}
           </div>
@@ -4089,7 +4096,7 @@ const NotesModal = ({ lead, onClose, onSave, onUpdate, onSwitchTab, onShowHistor
               `whatsappChat` está apagado; en projectMode (Vega) no aplica. */}
           {!projectMode && (
             <div style={{ marginTop: 14 }}>
-              <LeadWhatsAppChat lead={lead} T={T} isLight={isLight} />
+              <LeadWhatsAppChat key={lead.id} lead={lead} T={T} isLight={isLight} />
             </div>
           )}
 
@@ -4681,7 +4688,7 @@ const LeadPanel = ({ lead, onClose, oc, onUpdate, onSwitchTab, onShowHistory, on
           ══════════════════════════════════════════════════ */}
           {activeTab === "chat" && (
             <>
-              <LeadWhatsAppChat lead={lead} T={T} isLight={isLight} />
+              <LeadWhatsAppChat key={lead.id} lead={lead} T={T} isLight={isLight} />
               <LeadChatHistory lead={lead} T={T} isLight={isLight} />
             </>
           )}

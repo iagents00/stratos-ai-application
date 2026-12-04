@@ -714,7 +714,8 @@ export default function App() {
   const waEnabled = !!user && !user.isDemo && canAccessModule("wa", user, clientConfig);
   const waInbox = useWhatsAppInbox({ enabled: waEnabled });
   const waUnread = waEnabled ? (waInbox.totalUnread || 0) : 0;
-  const copilotEnabled = !!user && !user.isDemo && canAccessModule("copilot", user, clientConfig);
+  const copilotAvailable = canAccessModule("copilot", user, clientConfig);
+  const copilotEnabled = !!user && !user.isDemo && copilotAvailable;
   // ¿El usuario tiene acceso al CRM de ventas? Los de MARKETING (Alex admin o rol
   // marketing) NO — y de esto cuelga todo lo de ventas del HEADER (píldora de
   // pipeline IAOSIsland + Centro de Inteligencia con leads) y la carga de leadsData.
@@ -733,12 +734,24 @@ export default function App() {
   }, []);
   // Click en el nombre del cliente en la bandeja de WhatsApp → abre su
   // EXPEDIENTE en el CRM (mismo panel que un click en la fila del CRM).
+  const [copilotLead, setCopilotLead] = useState(null);
   const [crmAutoOpenLead, setCrmAutoOpenLead] = useState(null); // {id, ts}
   const openLeadExpediente = useCallback((leadId) => {
     if (!leadId) return;
     setV("c");
     setCrmAutoOpenLead({ id: leadId, ts: Date.now() });
   }, []);
+
+  const scopedCopilotLead = v === "copilot" && copilotLead?.actor === user?.id
+    && copilotLead?.org === user?.organizationId ? copilotLead : null;
+  const openCopilotForLead = (lead) => {
+    if (!copilotAvailable || !user?.id || !lead?.id || !lead.n) return;
+    setCopilotLead({ id: lead.id, name: lead.n, stage: lead.st, actor: user.id, org: user.organizationId });
+    setV("copilot");
+  };
+  useEffect(() => {
+    if (v !== "copilot") setCopilotLead(null);
+  }, [v]);
 
   // ── Notificaciones de WhatsApp & Copilot ──────────────────────────────────
   // (a) Contador en el título de la pestaña: "(3) Stratos AI" — se ve aunque
@@ -2929,9 +2942,9 @@ export default function App() {
                     : clientConfig?.features?.comandoDirectivo
                       ? <ComandoDirectivo key={user?.organizationId} leadsData={leadsData} nonCommercialStages={nonCommercialStages} T={T} theme={theme} loading={leadsLoading || leadsRefreshing} loadError={leadsLoadError} onRetry={() => fetchLeads()} />
                       : <Dash oc={oc} leadsData={leadsData} T={T} />)}
-                  {v === "c"      && (clientConfig.liveHuli ? <HuliWorkspace view="patients" /> : <CRM oc={oc} leadsData={leadsData} nonCommercialStages={nonCommercialStages} setLeadsData={setLeadsData} theme={theme} setTheme={setTheme} isRefreshing={leadsRefreshing} loadError={leadsLoadError} onRetry={() => fetchLeads({ silent: true })} autoOpenPriority1={autoOpenPriority1} onAutoOpenHandled={() => setAutoOpenPriority1(0)} softDeleteLead={softDeleteLead} autoOpenLead={crmAutoOpenLead} onAutoOpenLeadHandled={() => setCrmAutoOpenLead(null)} autoOpenNewLead={crmNewLeadTick} onNewLeadHandled={() => setCrmNewLeadTick(0)} onOpenComando={() => setV("d")} />)}
+                  {v === "c"      && (clientConfig.liveHuli ? <HuliWorkspace view="patients" /> : <CRM oc={oc} leadsData={leadsData} nonCommercialStages={nonCommercialStages} setLeadsData={setLeadsData} theme={theme} setTheme={setTheme} isRefreshing={leadsRefreshing} loadError={leadsLoadError} onRetry={() => fetchLeads({ silent: true })} autoOpenPriority1={autoOpenPriority1} onAutoOpenHandled={() => setAutoOpenPriority1(0)} softDeleteLead={softDeleteLead} autoOpenLead={crmAutoOpenLead} onAutoOpenLeadHandled={() => setCrmAutoOpenLead(null)} autoOpenNewLead={crmNewLeadTick} onNewLeadHandled={() => setCrmNewLeadTick(0)} onOpenComando={() => setV("d")} onOpenCopilotForLead={copilotAvailable ? openCopilotForLead : undefined} />)}
                   {v === "wa"     && canAccessModule("wa", user, clientConfig) && <WhatsAppInbox T={T} isLight={isLight} inbox={waInbox} openLead={waOpenLead} openExpediente={openLeadExpediente} onBack={backToPrevView} chatCount={waInbox.conversations?.length || 0} />}
-                  {v === "copilot" && canAccessModule("copilot", user, clientConfig) && (clientConfig.liveHuli ? <HuliWorkspace view="copilot" /> : <Copilot T={T} isLight={isLight} theme={theme} onBack={backToPrevView} score={asesorScore} projectContext={projectsEnabled && projectHelp?.actor === user.id && projectHelp?.org === user.organizationId ? projectHelp : null} onBackToProjects={returnFromProjectHelp} onPlanWeek={projectsEnabled && ["super_admin","admin","director","ceo"].includes(user.role) ? openProjectWeek : undefined} demoContext={user?.isDemo ? { leads: leadsData, tasks: metaActions } : undefined} />)}
+                  {v === "copilot" && canAccessModule("copilot", user, clientConfig) && (clientConfig.liveHuli ? <HuliWorkspace view="copilot" /> : <Copilot T={T} isLight={isLight} theme={theme} leadContext={scopedCopilotLead} onReturnToLead={scopedCopilotLead ? () => openLeadExpediente(scopedCopilotLead.id) : undefined} onBack={backToPrevView} score={asesorScore} projectContext={projectsEnabled && projectHelp?.actor === user.id && projectHelp?.org === user.organizationId ? projectHelp : null} onBackToProjects={returnFromProjectHelp} onPlanWeek={projectsEnabled && ["super_admin","admin","director","ceo"].includes(user.role) ? openProjectWeek : undefined} demoContext={user?.isDemo ? { leads: leadsData, tasks: metaActions } : undefined} />)}
                   {v === "projects" && projectsEnabled && <ProjectWorkspace key={`${user.id}:${user.organizationId}`} user={user} isLight={isLight}
                     requestedDelivery={requestedDelivery} onRequestHandled={clearRequestedDelivery}
                     initialWeekText={projectWeek?.actor === user.id && projectWeek?.org === user.organizationId ? projectWeek.text : null}
@@ -2948,7 +2961,7 @@ export default function App() {
                   {v === "midrive" && canAccessModule("midrive", user, clientConfig) && <MiDrive T={T} onOpenSpace={() => setMetaOpen(true)} />}
                   {v === "trash"  && <Trash trashedLeads={trashedLeads} onRestore={restoreLead} onHardDelete={hardDeleteLead} onRefresh={refreshTrash} T={T} />}
                   {v === "ia"     && <IACRM oc={oc} T={T} theme={theme} />}
-                  {v === "e"      && <ERP oc={oc} T={T} />}
+                  {v === "e"      && <ERP oc={oc} T={T} reportLeads={reportingConfig?.propertyReports === true ? leadsData : undefined} nonCommercialStages={nonCommercialStages} />}
                   {v === "a"      && <Team oc={oc} T={T} leadsData={leadsData} />}
                   {v === "mi_espacio" && clientConfig.liveHuli && <HuliWorkspace view="agenda" />}
                   {v === "lp"     && <LandingPages T={T} />}
