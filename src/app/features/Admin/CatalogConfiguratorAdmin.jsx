@@ -138,7 +138,7 @@ export default function CatalogConfiguratorAdmin({ T, onBack }) {
 
           <section style={{ ...card, padding: 17 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}><FileSpreadsheet size={17} color={T.accent} /><strong>1. Pegar el catálogo</strong></div>
-            <p style={{ color: T.txt3, fontSize: 11.5, lineHeight: 1.55, margin: "0 0 12px" }}>Acepta Google Sheets, archivos de Google Drive, OneDrive y SharePoint. Debe estar compartido como “cualquiera con el enlace puede ver”. No pegues contraseñas ni enlaces privados.</p>
+            <p style={{ color: T.txt3, fontSize: 11.5, lineHeight: 1.55, margin: "0 0 12px" }}>Acepta Google Sheets, archivos de Google Drive, OneDrive y SharePoint con acceso “cualquiera con el enlace puede ver”. Importa solo datos y material comercial aprobado para compartir. No incluyas escrituras, identificaciones, contratos, datos bancarios ni documentos privados: guárdalos en Drive con acceso limitado y fuera del catálogo.</p>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><input value={sourceUrl} onChange={event => { setSourceUrl(event.target.value); setPreview(null); }} placeholder="https://docs.google.com/spreadsheets/d/..." style={{ ...input, flex: "1 1 360px" }} /><button onClick={analyze} disabled={!selectedId || !sourceUrl.trim() || busy === "preview"} style={{ ...button, color: T.accent, borderColor: T.accentB, background: T.accentS }}>{busy === "preview" ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Analizar enlace</button></div>
           </section>
 
