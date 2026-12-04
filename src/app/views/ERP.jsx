@@ -426,9 +426,12 @@ const ERP = ({ oc, T: _T, reportLeads, nonCommercialStages }) => {
                 {campo("contacto", "Contacto (tel y nombre)")}
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))", gap: 8 }}>
-                {campo("drive", "Enlace de material comercial (opcional)")}
+                {campo("drive", "Enlace de material comercial público (opcional)")}
                 {campo("maps", "Link Google Maps (opcional)")}
               </div>
+              <p style={{ margin: 0, color: T.txt3, fontSize: 11.5, lineHeight: 1.55 }}>
+                Este enlace puede abrirse desde portafolios compartidos. Usa solo fotos, fichas y planos aprobados para clientes. Guarda escrituras, identificaciones, contratos y otros documentos privados en Drive con acceso limitado; no los agregues aquí.
+              </p>
               <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 <button onClick={guardarPropiedad} disabled={addSaving || !addForm.desarrollo.trim()} style={{
                   padding: "10px 20px", borderRadius: 10, cursor: "pointer", border: `1px solid ${T.accent}`,
