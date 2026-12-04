@@ -6,7 +6,7 @@
 >
 > ¿Buscás un botón o un texto y no está acá? `npm run buscar "texto"`
 
-**320 archivos · 88.488 líneas**
+**320 archivos · 88.491 líneas**
 
 ---
 
@@ -35,7 +35,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | **Comando** | `src/app/views/ComandoOps.jsx`<br>`src/app/views/ComandoDirectivo.jsx` | 327<br>965 |
 | **Caja** | `src/app/views/Caja.jsx` | 593 |
 | **Chat** | `src/app/views/ChatEquipo.jsx` | 569 |
-| **Proyectos** | `src/app/views/ERP.jsx` | 739 |
+| **Proyectos** | `src/app/views/ERP.jsx` | 742 |
 | **iAgents** | `src/app/views/IACRM.jsx` | 622 |
 | **Finanzas** | `src/app/views/FinanzasAdmin.jsx` | 443 |
 | **Stratos RH** | `src/app/views/RRHHModule.jsx` | 846 |
@@ -195,7 +195,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | `ComandoDirectivo.jsx` | 965 | _sin describir_ |
 | `RRHHModule.jsx` | 846 | _sin describir_ |
 | `InformeAvances.jsx` | 747 | _sin describir_ |
-| `ERP.jsx` | 739 | _sin describir_ |
+| `ERP.jsx` | 742 | _sin describir_ |
 | `WhatsApp.jsx` | 667 | _sin describir_ |
 | `IACRM.jsx` | 622 | iAgents · Equipo de Agentes IA |
 | `Caja.jsx` | 593 | _sin describir_ |
@@ -730,7 +730,7 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Buscar paciente o profesional… | `src/dental-demo/ClinicalDemoWorkspace.jsx:87` |
 | Buscar por categoría, obra, persona… | `src/app/views/Caja.jsx:460` |
 | Buscar por nombre, correo o empresa | `src/app/features/Admin/PlatformUsersAdmin.jsx:115` |
-| Buscar por nombre, masterbroker o contacto… | `src/app/views/ERP.jsx:456` |
+| Buscar por nombre, masterbroker o contacto… | `src/app/views/ERP.jsx:459` |
 | Buscar por nombre… | `src/dental-demo/HuliWorkspace.jsx:31` |
 | Buscar propiedad, ubicación, estatus, año… | `src/app/views/Marketing.jsx:1437` |
 | Buscar propiedades | `src/app/views/LandingPages/CreateWorkspace.jsx:43` |
@@ -785,7 +785,7 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Cargando… | `src/app/features/Admin/CatalogConfiguratorAdmin.jsx:124` |
 | Cargo / Departamento | `src/app/views/RRHHModule.jsx:609` |
 | Carpeta de crudos | `src/app/views/Marketing.jsx:2039` |
-| Carpeta de Drive | `src/app/views/ERP.jsx:703` |
+| Carpeta de Drive | `src/app/views/ERP.jsx:706` |
 | Catálogo de Propiedades | `src/app/views/LandingPages/index.jsx:1303` |
 | Catálogo de Proyectos | `src/app/views/ERP.jsx:351` |
 | Catálogos y Drives por empresa | `src/app/features/Admin/CatalogConfiguratorAdmin.jsx:111` |
@@ -846,7 +846,7 @@ hacen. Agregarles un bloque `/** ... */` arriba los hace aparecer solos acá.
 - `src/app/features/Admin/Rails.css` (832 líneas)
 - `src/dental-demo/ClinicalDemoApp.jsx` (832 líneas)
 - `src/app/views/InformeAvances.jsx` (747 líneas)
-- `src/app/views/ERP.jsx` (739 líneas)
+- `src/app/views/ERP.jsx` (742 líneas)
 - `src/lib/auth.js` (702 líneas)
 - `src/landing/OnboardingCallCenter.jsx` (687 líneas)
 - `src/dental-demo/clinical-demo-app.css` (669 líneas)
