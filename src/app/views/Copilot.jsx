@@ -68,7 +68,7 @@ const fmtCuando = (iso) => {
   return `${d.toLocaleDateString("es-MX", { day: "numeric", month: "long" })}, ${hora}`;
 };
 
-export default function Copilot({ theme = "dark", T: Tprop, isLight: isLightProp, onBack, score, demoContext, projectContext, onBackToProjects, onPlanWeek }) {
+export default function Copilot({ theme = "dark", T: Tprop, isLight: isLightProp, onBack, score, demoContext, projectContext, onBackToProjects, onPlanWeek, leadContext, onReturnToLead }) {
   const isLight = isLightProp != null ? isLightProp : theme === "light";
   const T = Tprop || (isLight ? LP : P);
   const { config: clientConfig } = useClient();
@@ -104,13 +104,13 @@ export default function Copilot({ theme = "dark", T: Tprop, isLight: isLightProp
   // futuro con pairing manual lo necesita, pero no se muestra por defecto.)
   if (projectContext) return <ProjectCopilot key={`${user?.id}:${orgId}:${projectContext.id || "overview"}`}
     isLight={isLight} org={orgId} context={projectContext} onBack={onBackToProjects} onPlanWeek={onPlanWeek} />;
-  return <Chat key={`${user?.id}:${orgId}`} actorId={user?.id} T={T} isLight={isLight} botUsername={botUsername} onUnpaired={onUnpaired} onBack={onBack} score={score} isMarketing={isMarketing} puedeCajaFoto={puedeCajaFoto} orgId={orgId} isDemo={!!user?.isDemo} demoContext={demoContext} />;
+  return <Chat key={`${user?.id}:${orgId}:${leadContext?.id || ""}`} leadContext={leadContext} onReturnToLead={onReturnToLead} actorId={user?.id} T={T} isLight={isLight} botUsername={botUsername} onUnpaired={onUnpaired} onBack={onBack} score={score} isMarketing={isMarketing} puedeCajaFoto={puedeCajaFoto} orgId={orgId} isDemo={!!user?.isDemo} demoContext={demoContext} />;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────── */
 /* Chat — layout WhatsApp: header fino, mensajes expansivos, composer compacto */
 /* ─────────────────────────────────────────────────────────────────────────── */
-function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isMarketing, puedeCajaFoto, orgId, isDemo, demoContext }) {
+function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isMarketing, puedeCajaFoto, orgId, isDemo, demoContext, leadContext, onReturnToLead }) {
   const { config: clientConfig } = useClient();
   const guidance = clientConfig?.copilot;
   const suggestions = guidance?.suggestions || SUGGESTIONS;
@@ -129,7 +129,7 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
   // deps tumbó el Copilot en producción»).
   const [errorCarga, setErrorCarga] = useState(false);
   const [sending, setSending] = useState(false);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(() => leadContext ? `Para ${leadContext.name}${leadContext.stage ? ` (${leadContext.stage})` : ""}: ` : "");
   const [errBanner, setErrBanner] = useState(null);
   // El cartelito verde de arriba miraba errBanner, que es el cajon de TODOS los
   // errores: sin permiso de microfono, falto el monto, no subio la captura. Con
@@ -1293,6 +1293,12 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
       )}
 
       {/* ── Composer compacto (estilo WhatsApp) — full-width, misma caja que los mensajes ── */}
+      {onReturnToLead && <button type="button" onClick={onReturnToLead}
+        style={{
+          alignSelf: "flex-start", margin: "6px 12px", padding: "0 12px", minHeight: 40, maxWidth: "calc(100% - 24px)",
+          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: T.txt, fontFamily: font,
+          background: T.glass, border: `1px solid ${T.border}`, borderRadius: 8, cursor: "pointer",
+        }}>Regresar al expediente de {leadContext.name}</button>}
       <div style={{ padding: "8px 12px calc(10px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))", background: composerBg, borderTop: `1px solid ${T.border}`, flexShrink: 0 }}>
        <div style={{ display: "flex", alignItems: "flex-end", gap: 8, width: "100%", maxWidth: "none" }}>
         {/* Adjuntar: evidencia de tarea (marketing) o captura de un pago (tenants

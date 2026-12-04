@@ -93,7 +93,7 @@ export const saveOwnPipeline = (organizationId, pipeline, updatedAt, appointment
 });
 export const loadOrganizationCatalog = (organizationId) => call("get_catalog", { organization_id: organizationId });
 export const previewOrganizationCatalog = (organizationId, sourceUrl) => call("preview_catalog", { organization_id: organizationId, source_url: sourceUrl });
-export const importOrganizationCatalog = (organizationId, sourceUrl) => call("import_catalog", { organization_id: organizationId, source_url: sourceUrl });
+export const importOrganizationCatalog = (organizationId, sourceUrl, mode) => call("import_catalog", { organization_id: organizationId, source_url: sourceUrl, mode });
 export const createWhatsAppOrganization = (payload) => call("create_organization", payload);
 export const createWhatsAppTenantUser = (payload) => call("create_user", payload);
 export const createWhatsAppOnboardingRun = (payload) => call("create_run", payload);

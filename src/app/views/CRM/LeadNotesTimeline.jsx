@@ -20,6 +20,7 @@ import { P, font, fontDisp } from "../../../design-system/tokens";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../hooks/useAuth";
 import { renderMarkdown } from "../../../lib/markdown";
+import { getBusinessLine } from "../../constants/pipeline";
 
 /* ── Detección de links en el texto de una nota ──────────────────────────────
    Si el usuario pega un link (Drive, PDF, web…), en vez de mostrarlo como texto
@@ -113,6 +114,11 @@ export default function LeadNotesTimeline({ lead, T = P, isLight = false, autoSt
     }
   }, [autoStartAdding]);
   const [draft, setDraft] = useState("");
+  const [callMode, setCallMode] = useState(false);
+  const [transcript, setTranscript] = useState("");
+  const [analyzingCall, setAnalyzingCall] = useState(false);
+  const [callError, setCallError] = useState("");
+  const commercialLead = getBusinessLine(lead?.st ?? lead?.stage)?.id === "bienes_raices";
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
   const textareaRef = useRef(null);
@@ -164,6 +170,31 @@ export default function LeadNotesTimeline({ lead, T = P, isLight = false, autoSt
     if (adding && textareaRef.current) textareaRef.current.focus();
   }, [adding]);
 
+  const analyzeCall = async () => {
+    if (!transcript.trim() || analyzingCall) return;
+    setAnalyzingCall(true);
+    setCallError("");
+    try {
+      const { data, error } = await supabase.functions.invoke("organize-lead-notes", {
+        body: { text: transcript.trim(), mode: "commercial_call" },
+      });
+      if (error) throw error;
+      const labels = {
+        necesidades: "Necesidades", objeciones: "Objeciones", acuerdos: "Acuerdos",
+        next_action: "Próxima acción acordada", sugerencia: "Sugerencia de Copilot",
+      };
+      const summary = Object.entries(labels).filter(([field]) => data?.[field])
+        .map(([field, label]) => `${label}: ${data[field]}`).join("\n\n");
+      if (!summary) throw new Error("empty_summary");
+      setDraft(summary);
+    } catch {
+      setCallError("No se pudo preparar el resumen. Puedes reintentar o escribirlo abajo.");
+    } finally {
+      setAnalyzingCall(false);
+    }
+  };
+  const closeCall = () => { setCallMode(false); setTranscript(""); setCallError(""); };
+
   const onSave = async () => {
     const trimmed = draft.trim();
     if (!trimmed || saving) return;
@@ -178,16 +209,17 @@ export default function LeadNotesTimeline({ lead, T = P, isLight = false, autoSt
       const { error } = await supabase.rpc("add_expediente_item", {
         p_lead_id:      lead.id,
         p_tipo:         "nota",
-        p_titulo:       autoTitle,
+        p_titulo:       callMode ? "Resumen de llamada comercial" : autoTitle,
         p_descripcion:  trimmed,
         p_storage_path: null,
         p_mime_type:    null,
         p_size_bytes:   null,
-        p_metadata:     { source: "web" },
+        p_metadata:     { source: callMode ? "commercial_call_summary" : "web" },
       });
       if (error) throw error;
       setDraft("");
       setAdding(false);
+      closeCall();
       await reload();
     } catch (e) {
       setErrorMsg(e?.message || "No se pudo guardar la nota.");
@@ -200,6 +232,7 @@ export default function LeadNotesTimeline({ lead, T = P, isLight = false, autoSt
     setDraft("");
     setAdding(false);
     setErrorMsg(null);
+    closeCall();
   };
 
   // En modo demo: ocultamos el cronograma (no hay BD). El textarea
@@ -245,6 +278,13 @@ export default function LeadNotesTimeline({ lead, T = P, isLight = false, autoSt
         )}
       </div>
 
+      {!adding && commercialLead && (
+        <button type="button" onClick={() => { setCallMode(true); setAdding(true); }}
+          style={{ padding: "8px 12px", marginBottom: 8, minHeight: 40, borderRadius: 8,
+            border: `1px solid ${T.border}`, background: T.glass, color: T.txt, fontFamily: font, cursor: "pointer" }}>
+          Preparar resumen de llamada
+        </button>
+      )}
       {/* Form para nota nueva */}
       {adding && (
         <div style={{
@@ -252,11 +292,28 @@ export default function LeadNotesTimeline({ lead, T = P, isLight = false, autoSt
           background: isLight ? "rgba(15,23,42,0.025)" : "rgba(255,255,255,0.025)",
           border: `1px solid ${T.border}`,
         }}>
+          {callMode && (
+            <div style={{ display: "grid", gap: 8, marginBottom: 10 }}>
+              <label style={{ display: "grid", gap: 5, color: T.txt2, fontSize: 13 }}>
+                Transcripción comercial
+                <textarea maxLength={24000} rows={5} value={transcript} onChange={e => setTranscript(e.target.value)}
+                  placeholder="Pega la transcripción de Notas de Voz o Fathom."
+                  style={{ padding: "9px 12px", borderRadius: 8, border: `1px solid ${T.border}`, background: T.glass, color: T.txt, resize: "vertical" }} />
+              </label>
+              <div style={{ color: T.txt3, fontSize: 12 }}>Usa conversaciones autorizadas y omite datos personales innecesarios. Se guarda únicamente el resumen que revises.</div>
+              <button type="button" disabled={!transcript.trim() || analyzingCall || saving} onClick={analyzeCall}
+                style={{ justifySelf: "start", minHeight: 40, padding: "0 12px", borderRadius: 8, border: `1px solid ${T.border}`, background: T.glass, color: T.txt }}>
+                {analyzingCall ? "Preparando resumen…" : "Generar borrador"}
+              </button>
+              {callError && <span role="alert" style={{ color: T.txt2, fontSize: 12 }}>{callError}</span>}
+            </div>
+          )}
           <textarea
+            aria-label={callMode ? "Resumen editable de la llamada" : "Nota nueva"}
             ref={textareaRef}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Escribe la nota… (ej: 'Le llamé, está revisando el comparativo con su esposa')"
+            placeholder={callMode ? "Revisa o escribe el resumen que quedará en la ficha." : "Escribe la nota…"}
             spellCheck={true}
             rows={3}
             style={{
@@ -279,7 +336,7 @@ export default function LeadNotesTimeline({ lead, T = P, isLight = false, autoSt
             <button
               type="button"
               onClick={onCancel}
-              disabled={saving}
+              disabled={saving || analyzingCall}
               style={{
                 padding: "7px 13px", borderRadius: 9,
                 background: "transparent", border: `1px solid ${T.border}`,
@@ -292,7 +349,7 @@ export default function LeadNotesTimeline({ lead, T = P, isLight = false, autoSt
             <button
               type="button"
               onClick={onSave}
-              disabled={saving || !draft.trim()}
+              disabled={saving || analyzingCall || !draft.trim()}
               style={{
                 display: "inline-flex", alignItems: "center", gap: 6,
                 padding: "7px 14px", borderRadius: 9,
@@ -304,7 +361,7 @@ export default function LeadNotesTimeline({ lead, T = P, isLight = false, autoSt
               }}
             >
               <Send size={11} strokeWidth={2.4} />
-              {saving ? "Guardando…" : "Guardar nota"}
+              {saving ? "Guardando…" : callMode ? "Guardar resumen" : "Guardar nota"}
             </button>
           </div>
         </div>

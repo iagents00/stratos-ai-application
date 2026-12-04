@@ -83,7 +83,7 @@ export default function CatalogConfiguratorAdmin({ T, onBack }) {
     setBusy("preview"); setMessage(null); setPreview(null);
     try {
       const data = await previewOrganizationCatalog(selectedId, sourceUrl.trim());
-      setPreview({ ...data, sourceUrl: sourceUrl.trim() });
+      setPreview({ ...data, sourceUrl: sourceUrl.trim(), organizationId: selectedId });
       setMessage({ type: "success", text: `Archivo leído correctamente: ${data.summary.total} proyectos listos para revisar.` });
     } catch (error) {
       setMessage({ type: "error", text: error.message || "No se pudo leer el archivo." });
@@ -91,16 +91,13 @@ export default function CatalogConfiguratorAdmin({ T, onBack }) {
   };
 
   const publish = async () => {
+    if (!preview || preview.organizationId !== selectedId || busy) return;
     setBusy("publish"); setMessage(null);
     try {
-      const data = await importOrganizationCatalog(selectedId, preview.sourceUrl);
+      const data = await importOrganizationCatalog(selectedId, preview.sourceUrl, "append");
       setPreview(null);
       await loadCatalog(selectedId);
-      const pendingDrive = Math.max(0, Number(data.total || 0) - Number(data.with_drive || 0));
-      const pendingText = pendingDrive
-        ? ` ${pendingDrive} fila${pendingDrive === 1 ? " quedó" : "s quedaron"} guardada${pendingDrive === 1 ? "" : "s"}, pero no aparecerá${pendingDrive === 1 ? "" : "n"} en Proyectos hasta tener enlace de Drive.`
-        : "";
-      setMessage({ type: "success", text: `Catálogo publicado en ${selectedOrg?.name}: ${data.total} proyectos, ${data.with_drive} con Drive. Los proyectos con Drive ya aparecen en Proyectos y el catálogo de esa empresa queda disponible para el Copilot.${pendingText}` });
+      setMessage({ type: "success", text: `Catálogo de ${selectedOrg?.name}: ${data.added} nuevas, ${data.updated} coincidentes, ${data.skipped} omitidas.` });
     } catch (error) {
       setMessage({ type: "error", text: error.message || "No se pudo publicar el catálogo." });
     } finally { setBusy(""); }
@@ -146,9 +143,9 @@ export default function CatalogConfiguratorAdmin({ T, onBack }) {
           </section>
 
           {preview && <section style={{ ...card, padding: 17 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 12 }}><div><strong>2. Revisar antes de publicar</strong><div style={{ color: T.txt3, fontSize: 11.5, marginTop: 4 }}>{preview.summary.total} proyectos · {preview.summary.with_drive} con Drive · {preview.summary.sheets.length} pestañas leídas{preview.summary.truncated ? " · se aplicó el máximo de 2.500 filas" : ""}</div><div style={{ color: T.txt3, fontSize: 10.5, marginTop: 4 }}>Solo los proyectos con enlace de Drive se muestran en Proyectos; las demás filas quedan guardadas para completar después.</div></div><button onClick={publish} disabled={busy === "publish"} style={{ ...button, color: T.accent, borderColor: T.accentB, background: T.accentS }}>{busy === "publish" ? <Loader2 size={14} className="spin" /> : <HardDrive size={14} />} Publicar en {selectedOrg?.name}</button></div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 12 }}><div><strong>2. Revisar antes de publicar</strong><div style={{ color: T.txt3, fontSize: 11.5, marginTop: 4 }}>{preview.summary.total} proyectos · {preview.summary.with_drive} con Drive · {preview.summary.sheets.length} pestañas leídas{preview.summary.truncated ? " · se aplicó el máximo de 2.500 filas" : ""}</div><div style={{ color: T.txt3, fontSize: 10.5, marginTop: 4 }}>Las fichas sin enlace quedan disponibles en Proyectos para completar sus materiales.</div></div><button onClick={publish} disabled={busy === "publish"} style={{ ...button, color: T.accent, borderColor: T.accentB, background: T.accentS }}>{busy === "publish" ? <Loader2 size={14} className="spin" /> : <HardDrive size={14} />} Agregar al catálogo</button></div>
             <div style={{ overflowX: "auto", border: `1px solid ${T.border}`, borderRadius: 12 }}><table style={{ width: "100%", borderCollapse: "collapse", minWidth: 650 }}><thead><tr>{["Proyecto","Ubicación","Precio / ticket","Pestaña","Drive"].map(label => <th key={label} style={{ padding: 10, color: T.txt3, fontSize: 10.5, textAlign: "left", borderBottom: `1px solid ${T.border}` }}>{label}</th>)}</tr></thead><tbody>{preview.sample.map((row, index) => <tr key={`${row.desarrollo}-${index}`}><td style={{ padding: 10, fontSize: 12, color: T.txt, borderBottom: `1px solid ${T.border}` }}>{row.desarrollo}</td><td style={{ padding: 10, fontSize: 12, color: T.txt2, borderBottom: `1px solid ${T.border}` }}>{row.ubicacion || row.zona || "—"}</td><td style={{ padding: 10, fontSize: 12, color: T.txt2, borderBottom: `1px solid ${T.border}` }}>{row.ticket || "—"}</td><td style={{ padding: 10, fontSize: 12, color: T.txt2, borderBottom: `1px solid ${T.border}` }}>{row.seccion_nombre}</td><td style={{ padding: 10, borderBottom: `1px solid ${T.border}` }}>{row.drive ? <a href={row.drive} target="_blank" rel="noreferrer" style={{ color: T.accent, display: "inline-flex", alignItems: "center", gap: 4 }}><ExternalLink size={12} /> Abrir</a> : <span style={{ color: T.txt3, fontSize: 12 }}>Pendiente</span>}</td></tr>)}</tbody></table></div>
-            <p style={{ color: T.txt3, fontSize: 11.5, lineHeight: 1.55, margin: "12px 0 0" }}>Al publicar, la carga anterior queda oculta pero se conserva para reversa. Las propiedades añadidas manualmente en el CRM permanecen visibles.</p>
+            <p style={{ color: T.txt3, fontSize: 11.5, lineHeight: 1.55, margin: "12px 0 0" }}>Se conserva el inventario. Se omiten fichas manuales, coincidencias múltiples y repeticiones del archivo.</p>
           </section>}
         </main>
       </div>

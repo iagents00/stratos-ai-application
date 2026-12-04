@@ -608,6 +608,15 @@ Deno.serve(async (req) => {
       if (!organization) return respond({ ok: false, error: "La empresa no existe." }, 404, origin);
 
       const parsed = await readCatalogWorkbook(sourceUrl);
+      if (body.mode === "append") {
+        const { data, error } = await admin.rpc("fn_append_catalog_properties", {
+          p_org: organizationId,
+          p_rows: parsed.rows,
+          p_import: { sourceUrl, importedAt: new Date().toISOString(), importedBy: callerId, sheets: parsed.sheets },
+        });
+        if (error) throw error;
+        return respond({ ok: true, ...data }, 200, origin);
+      }
       const batchOrigin = `admin:${crypto.randomUUID()}`;
       const payload = parsed.rows.map(row => ({
         organization_id: organizationId,
@@ -651,7 +660,7 @@ Deno.serve(async (req) => {
             .eq("organization_id", organizationId).eq("visible", true).is("origen", null),
           admin.from("catalogo_proyectos").update({ visible: false })
             .eq("organization_id", organizationId).eq("visible", true)
-            .not("origen", "is", null).neq("origen", "app").neq("origen", batchOrigin),
+            .not("origen", "is", null).neq("origen", "app").not("origen", "like", "admin-append:%").neq("origen", batchOrigin),
         ]);
         if (hideLegacy.error || hideImports.error) throw hideLegacy.error || hideImports.error;
 
