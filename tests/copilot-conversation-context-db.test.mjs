@@ -166,5 +166,80 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
   await db.query('update leads set deleted_at=null where organization_id=$1 and id=$2',[org,samara]);
   const restored=(await db.query('select * from leads where organization_id=$1 and id=$2',[org,samara])).rows[0];
   assert.equal(restored.business_entry_of,copyId);assert.equal(restored.stage,'M Contactado');assert.equal(restored.phone,promoted.phone);
+
+  // The authenticated Stratos CRM route applies a compound turn under one receipt.
+  await db.exec(`
+   create table copilot_deliveries(id uuid primary key,profile_id uuid,organization_id uuid,input_hash text,status text default 'processing',
+    response jsonb,created_at timestamptz default clock_timestamp(),finished_at timestamptz);
+   create function fn_copilot_delivery_finish(p_org uuid,p_actor uuid,p_id uuid,p_status text,p_response jsonb,p_code text default null)
+    returns boolean language plpgsql as $$ begin
+     update copilot_deliveries set status=p_status,response=p_response,finished_at=clock_timestamp() where id=p_id and profile_id=p_actor and organization_id=p_org;
+     return found;
+    end $$;
+   create function _copilot_msg_norm(text) returns text language sql stable as $$select lower(public.unaccent($1))$$;
+   create function copilot_handle_pending(p_text text) returns text language plpgsql as $$
+    declare v_org uuid; v_check jsonb;
+    begin
+      v_check := public.fn_proactive_check_report('{}'); return null;
+    end $$;
+   create or replace function fn_is_org_appointment_stage(uuid,text) returns boolean language sql as $$select $2 like '%Reunión' or $2='Zoom Agendado'$$;
+  `);
+  await db.exec(readFileSync('supabase/migrations/331_copilot_compound_crm_turns.sql','utf8'));
+  const stratos='00000000-0000-0000-0000-000000000001', advisor='20000000-0000-4000-a000-000000000003';
+  const pipeline=['Contáctame Ya','Segundo Intento','Zoom Agendado'].map(name=>({name}));
+  await db.query("insert into organizations(id,name,slug,meta_config) values($1,'CRM Test','crm-test',$2)",[stratos,{crm:{pipeline}}]);
+  for(const [i,stage] of pipeline.entries()) await db.query('insert into org_stages(organization_id,orden,nombre) values($1,$2,$3)',[stratos,i+1,stage.name]);
+  await db.query("insert into profiles(id,organization_id,name,role,telegram_chat_id,active) values($1,$2,'Advisor','asesor',-881,true)",[advisor,stratos]);
+  const addContact=async(name,phone,owner=advisor)=>(await db.query("insert into leads(organization_id,asesor_id,name,phone,stage) values($1,$2,$3,$4,'Segundo Intento') returning id",[stratos,owner,name,phone])).rows[0].id;
+  const lead=await addContact('Nicolás Barrera','5555500879');
+  const otherLead=await addContact('Diana Primera','5555509876');
+  const selectedLead=await addContact('Diana Segunda','5555504637');
+  const unrelated=await addContact('Contacto Sin Relación','5555503456');
+  await addContact('Nicolás Fuera de Cartera','5555500011',actor);
+  const apply=async(text,actions,zoomLink=false)=>{
+   const id=(await db.query("insert into copilot_deliveries(id,profile_id,organization_id,input_hash) values(gen_random_uuid(),$1,$2,md5($3||E'\\n\\ncrm')) returning id",[advisor,stratos,text])).rows[0].id;
+   const args=[stratos,advisor,id,text,{actions,clarification:'',zoom_link_requested:zoomLink}];
+   const statement='select fn_copilot_apply_crm_turn($1,$2,$3,$4,$5) result';
+   return { result:(await db.query(statement,args)).rows[0].result, replay:()=>db.query(statement,args) };
+  };
+  const noteText='Busca una segunda casa o unidad de negocio, cerca de la playa. Viaje en marzo o abril. Presupuesto de USD 400 000 y 30% de enganche.';
+  const text='Nicolás barrón o algo así busca una segunda casa o unidad de negocio, cerca de la playa. Viaja en marzo o abril, 400 mil dólares, 30% de enganche. Agenda el Zoom a las 12 de California, tres de Cancún, pásalo al siguiente ciclo, guárdame el Discovery, y recuérdame un día y una hora antes. Hay que mandar la liga de Zoom.';
+  const when={reference:'Nicolás',local_time:'2040-12-03T12:00',timezone:'America/Los_Angeles'};
+  const compound=await apply(text,[
+   {kind:'move',...when,stage:'Zoom Agendado',evidence:'pásalo al siguiente ciclo'},
+   {kind:'note',reference:'Nicolás',text:noteText,evidence:'guárdame el Discovery'},
+   {kind:'reminder',...when,before_days:1,text:'Zoom con Nicolás',evidence:'recuérdame un día y una hora antes'},
+   {kind:'reminder',...when,before_minutes:60,text:'Zoom con Nicolás',evidence:'recuérdame un día y una hora antes'},
+  ],true);
+  assert.equal(compound.result.ok,true,JSON.stringify(compound.result));
+  assert.match(compound.result.reply.text,/liga de Zoom .* queda pendiente/);
+  const changed=(await db.query('select stage,selected_time,next_action_at from leads where id=$1',[lead])).rows[0];
+  assert.equal(changed.stage,'Zoom Agendado');
+  assert.equal(changed.selected_time.toISOString(),'2040-12-03T20:00:00.000Z');
+  assert.equal(changed.next_action_at.toISOString(),changed.selected_time.toISOString());
+  assert.equal((await db.query('select descripcion from expediente_items where lead_id=$1',[lead])).rows[0].descripcion,noteText);
+  const notices=(await db.query('select scheduled_at from proactive_reminders where asesor_id=$1 order by scheduled_at',[advisor])).rows;
+  assert.deepEqual(notices.map(x=>x.scheduled_at.toISOString()),['2040-12-02T20:00:00.000Z','2040-12-03T19:00:00.000Z']);
+  await assert.rejects(compound.replay(),/outside this receipt|already processed/);
+
+  const ambiguous=await apply('Pasa a Diana a primer contacto y anota el Discovery de Nicolás: llamar después.',[
+   {kind:'move',reference:'Diana',stage:'primera etapa',evidence:'Pasa a Diana a primer contacto'},
+   {kind:'note',reference:'Nicolás',text:'Llamar después.',evidence:'anota el Discovery de Nicolás'},
+   {kind:'move',reference:'Contacto Sin Relación',stage:'Contáctame Ya',evidence:'Pasa a Diana a primer contacto'},
+  ]);
+  assert.equal(ambiguous.result.ok,false);
+  assert.equal(ambiguous.result.crm_pending.length,2);
+  assert.match(ambiguous.result.reply.text,/más de una ficha de «Diana»/);
+  assert.match(ambiguous.result.reply.text,/Guardé la nota/);
+  const followup=await apply('Diana, la de la terminación 4637.',[{kind:'move',reference:'Diana',phone_suffix:'4637',stage:'Contáctame Ya',evidence:'la de la terminación 4637'}]);
+  assert.equal(followup.result.ok,true,JSON.stringify(followup.result));
+  for(const [id,stage] of [[otherLead,'Segundo Intento'],[selectedLead,'Contáctame Ya'],[unrelated,'Segundo Intento']]){
+   assert.equal((await db.query('select stage from leads where id=$1',[id])).rows[0].stage,stage);
+  }
+  for(const [utterance,expected] of [
+   ['Llámale a Daniel a las cinco y ponme un recordatorio una hora antes. Muéveme a ambos al primer contacto.',true],
+   ['mételo como primer contacto',true], ['Me recuerdas llamar a Pedro en una hora',false],
+   ['¿Cómo va el pipeline?',false], ['Mueve 30 clientes a segundo intento',false], ['Pídele a Luis que cambie a Diana de etapa',false],
+  ]) assert.equal((await db.query('select _copilot_crm_turn_intent($1) result',[utterance])).rows[0].result,expected,utterance);
  } finally { await db.close(); }
 });
