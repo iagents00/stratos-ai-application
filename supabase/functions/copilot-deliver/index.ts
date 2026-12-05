@@ -1,6 +1,8 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import {routes,classifyDelivery,failure,isRegistrationAcceptance} from './delivery.mjs';
+import {planCrmTurn} from './crm-turn.mjs';
 const url=Deno.env.get('SB_URL')??Deno.env.get('SUPABASE_URL')!,anon=Deno.env.get('SB_ANON_KEY')??Deno.env.get('SUPABASE_ANON_KEY')!,service=Deno.env.get('SB_SERVICE_ROLE_KEY')??Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const stratosCrmOrg='00000000-0000-0000-0000-000000000001';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Content-Type':'application/json','Cache-Control':'no-store'};
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
 async function rpc(name:string,args:unknown,token:string){
@@ -23,10 +25,11 @@ Deno.serve(async req=>{
  try{receipt=await rpc('copilot_delivery_begin',{p_id:body.request_id,p_text:body.text,p_callback:body.callback_data||'',p_route:body.route},token);}
  catch{return reply({error:'receipt_unavailable'},503);}
  if(!receipt.run)return reply(receipt.response?{...receipt.response,persisted:true,request_id:receipt.id}:{ok:false,pending:true,request_id:receipt.id,reply:{text:'Esta solicitud ya está en curso. Estoy esperando su respuesta; no necesitas enviarla otra vez.',inline_keyboard:[]}});
+ const crmTurn=body.route==='crm'&&!body.callback_data&&actor.organization_id===stratosCrmOrg;
  const complete=async()=>{
  let result;
  try{
-  if(body.background===true){
+  if(body.background===true||crmTurn){
    const deadline=Date.now()+45000;
    while(await rpc('copilot_delivery_waiting',{p_id:receipt.id},token)===true){
     if(Date.now()>=deadline)throw Object.assign(new Error('Earlier turn still processing'),{name:'QueueTimeout'});
@@ -41,13 +44,26 @@ Deno.serve(async req=>{
    result=confirmation.reply?.text
     ? {status:'completed',response:confirmation,code:null} : classifyDelivery(200,confirmation);
   }else{
+  if(crmTurn){
+   const args={p_org:actor.organization_id,p_actor:actor.profile_id,p_id:receipt.id,p_text:body.text};
+   const serviceToken='Bearer '+service;
+   const context=await rpc('fn_copilot_crm_turn_context',args,serviceToken);
+   if(context){
+    const key=Deno.env.get('OPENAI_API_KEY');
+    if(!key)throw Object.assign(new Error('CRM planner is not configured'),{status:401});
+    const plan=await planCrmTurn({key,text:body.text,context});
+    const saved=await rpc('fn_copilot_apply_crm_turn',{...args,p_plan:plan},serviceToken);
+    // This RPC commits the reply and its CRM effects together.
+    return reply({...saved,persisted:true,request_id:receipt.id});
+   }
+  }
   const response=await fetch('https://personal-n8n.suwsiw.easypanel.host/webhook/'+routes[body.route],{
    method:'POST',headers:{'Content-Type':'application/json',Authorization:token},
    body:JSON.stringify({chat_id:actor.chat_id,text:body.text,callback_data:body.callback_data||undefined,original_type:body.callback_data?'callback':'text',request_id:receipt.id}),signal:AbortSignal.timeout(80000)});
   let data={};try{data=await response.json();}catch{/* Empty/HTML responses are delivery failures. */}
   result=classifyDelivery(response.status,data);
   }
- }catch(e){result=failure(e.name==='TimeoutError'?'engine_timeout':e.name==='QueueTimeout'?'engine_queue_timeout':'engine_network');}
+ }catch(e){result=failure(e.status===429?'provider_rate_limit':e.status===401||e.status===403?'provider_auth':e.name==='TimeoutError'?'engine_timeout':e.name==='QueueTimeout'?'engine_queue_timeout':'engine_network');}
  try{
   const saved=await rpc('fn_copilot_delivery_finish',{p_org:actor.organization_id,p_profile:actor.profile_id,p_id:receipt.id,p_status:result.status,p_response:result.response,p_code:result.code},'Bearer '+service);
   if(saved!==true)throw Error('receipt_state_changed');

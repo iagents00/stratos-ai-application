@@ -87,7 +87,7 @@ VITE_ se publica al navegador. Las demás necesitan clasificación y custodia de
 | N8N_ADVISOR_WA_WEBHOOK | [supabase/functions/meta-lead-ads/index.ts](../../supabase/functions/meta-lead-ads/index.ts) |
 | N8N_RECOVERY_SECRET | [supabase/functions/password-recovery/index.ts](../../supabase/functions/password-recovery/index.ts) |
 | N8N_RECOVERY_WEBHOOK | [supabase/functions/password-recovery/index.ts](../../supabase/functions/password-recovery/index.ts) |
-| OPENAI_API_KEY | [supabase/functions/project-copilot/index.ts](../../supabase/functions/project-copilot/index.ts), [supabase/functions/transcribir-voz/index.ts](../../supabase/functions/transcribir-voz/index.ts), [supabase/functions/work-project-copilot/index.ts](../../supabase/functions/work-project-copilot/index.ts) |
+| OPENAI_API_KEY | [supabase/functions/copilot-deliver/index.ts](../../supabase/functions/copilot-deliver/index.ts), [supabase/functions/project-copilot/index.ts](../../supabase/functions/project-copilot/index.ts), [supabase/functions/transcribir-voz/index.ts](../../supabase/functions/transcribir-voz/index.ts), [supabase/functions/work-project-copilot/index.ts](../../supabase/functions/work-project-copilot/index.ts) |
 | PLATFORM_ALERT_WEBHOOK_SECRET | [supabase/functions/whatsapp-admin/index.ts](../../supabase/functions/whatsapp-admin/index.ts) |
 | PLATFORM_ALERT_WEBHOOK_URL | [supabase/functions/whatsapp-admin/index.ts](../../supabase/functions/whatsapp-admin/index.ts) |
 | PROD | [src/lib/push-native.js](../../src/lib/push-native.js), [src/main.jsx](../../src/main.jsx) |
