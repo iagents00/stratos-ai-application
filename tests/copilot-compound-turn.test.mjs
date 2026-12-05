@@ -14,7 +14,7 @@ const plan = {
     { kind: 'reminder', evidence: 'Recuérdame un día antes y una hora antes', reference: 'Nicolás', text: 'Zoom con Nicolás', local_time: '2026-12-07T12:00', timezone: 'America/Los_Angeles', before_days: 1 },
     { kind: 'reminder', evidence: 'Recuérdame un día antes y una hora antes', reference: 'Nicolás', text: 'Zoom con Nicolás', local_time: '2026-12-07T12:00', timezone: 'America/Los_Angeles', before_minutes: 60 },
   ],
-  clarification: '', zoom_link_requested: true,
+  clarification: '', zoom_link_requested: true, continues_pending: false,
 };
 
 test('voice transcription and typed input reach the same structured CRM path with the complete current message', async () => {
@@ -58,4 +58,59 @@ test('voice transcription and typed input reach the same structured CRM path wit
   assert.equal(response.status, 200);
   assert.equal((await response.json()).persisted, true);
   assert.deepEqual(calls, ['copilot_ingress_actor', 'copilot_delivery_begin', 'copilot_delivery_waiting', 'fn_copilot_crm_turn_context', 'fn_copilot_apply_crm_turn']);
+});
+
+test('the planner retries temporary provider failures once and tolerates a long transcription', async () => {
+  const text = dictation + (' Hay más detalles del Discovery y del viaje, sin más órdenes.'.repeat(200));
+  let attempts = 0;
+  const result = await planCrmTurn({ key: 'mock-key', text, context: {}, fetcher: async (_url, request) => {
+    assert.equal(JSON.parse(JSON.parse(request.body).input).mensaje_actual, text);
+    if (++attempts === 1) return Response.json({}, { status: 429 });
+    return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(plan) }] }] });
+  } });
+  assert.deepEqual(result, plan);
+  assert.equal(attempts, 2);
+  attempts = 0;
+  await assert.rejects(planCrmTurn({ key: 'mock-key', text, context: {}, fetcher: async () => {
+    attempts++;
+    return Response.json({}, { status: 401 });
+  } }), { status: 401 });
+  assert.equal(attempts, 1);
+});
+
+test('a lost write response recovers the authenticated receipt without replaying writes', async () => {
+  const source = readFileSync('supabase/functions/copilot-deliver/index.ts', 'utf8').replace(/^import .*;\r?\n/gm, '');
+  let handler;
+  let attemptedWrites = 0;
+  let readbacks = 0;
+  const actor = { organization_id: '00000000-0000-0000-0000-000000000001', profile_id: 'own-user', chat_id: -1 };
+  const requestId = '30000000-0000-4000-8000-000000000001';
+  const saved = { ok: true, reply: { text: 'Guardé la nota y el recordatorio.' } };
+  runInNewContext(stripTypeScriptTypes(source), {
+    routes, classifyDelivery, failure, isRegistrationAcceptance, Response, AbortSignal, console,
+    planCrmTurn: async () => plan,
+    Deno: { env: { get: k => ({ SB_URL: 'https://db.invalid', SB_ANON_KEY: 'public', SB_SERVICE_ROLE_KEY: 'service', OPENAI_API_KEY: 'mock-key' }[k]) }, serve: h => { handler = h; } },
+    fetch: async (url, options) => {
+      switch (url.split('/').at(-1)) {
+        case 'copilot_ingress_actor': return Response.json(actor);
+        case 'copilot_delivery_begin': return Response.json({ run: true, id: requestId });
+        case 'copilot_delivery_waiting': return Response.json(false);
+        case 'fn_copilot_crm_turn_context': return Response.json({ history: [] });
+        case 'fn_copilot_apply_crm_turn': attemptedWrites++; throw new Error('Connection lost after commit');
+        case 'fn_copilot_delivery_finish': return Response.json(false);
+        case 'copilot_delivery_status':
+          assert.equal(options.headers.Authorization, 'Bearer user');
+          assert.equal(JSON.parse(options.body).p_id, requestId);
+          readbacks++;
+          return Response.json({ status: 'completed', response: saved });
+        default: throw new Error('Unexpected fallback for an uncertain write');
+      }
+    },
+  });
+  const response = await handler({ method: 'POST', headers: new Headers({ Authorization: 'Bearer user' }),
+    json: async () => ({ route: 'crm', chat_id: actor.chat_id, request_id: requestId, text: dictation }) });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ...saved, persisted: true, request_id: requestId });
+  assert.equal(attemptedWrites, 1);
+  assert.equal(readbacks, 1);
 });

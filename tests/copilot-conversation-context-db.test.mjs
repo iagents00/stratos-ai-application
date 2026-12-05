@@ -169,6 +169,7 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
 
   // The authenticated Stratos CRM route applies a compound turn under one receipt.
   await db.exec(`
+   create table zoom_agendados(id uuid primary key default gen_random_uuid(),organization_id uuid,lead_id uuid,estatus text,fecha_zoom date,discovery text);
    create table copilot_deliveries(id uuid primary key,profile_id uuid,organization_id uuid,input_hash text,status text default 'processing',
     response jsonb,created_at timestamptz default clock_timestamp(),finished_at timestamptz);
    create function fn_copilot_delivery_finish(p_org uuid,p_actor uuid,p_id uuid,p_status text,p_response jsonb,p_code text default null)
@@ -185,6 +186,7 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
    create or replace function fn_is_org_appointment_stage(uuid,text) returns boolean language sql as $$select $2 like '%Reunión' or $2='Zoom Agendado'$$;
   `);
   await db.exec(readFileSync('supabase/migrations/331_copilot_compound_crm_turns.sql','utf8'));
+  await db.exec(readFileSync('supabase/migrations/332_copilot_crm_delivery_reliability.sql','utf8'));
   const stratos='00000000-0000-0000-0000-000000000001', advisor='20000000-0000-4000-a000-000000000003';
   const pipeline=['Contáctame Ya','Segundo Intento','Zoom Agendado'].map(name=>({name}));
   await db.query("insert into organizations(id,name,slug,meta_config) values($1,'CRM Test','crm-test',$2)",[stratos,{crm:{pipeline}}]);
@@ -196,22 +198,26 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
   const selectedLead=await addContact('Diana Segunda','5555504637');
   const unrelated=await addContact('Contacto Sin Relación','5555503456');
   await addContact('Nicolás Fuera de Cartera','5555500011',actor);
-  const apply=async(text,actions,zoomLink=false)=>{
+  const apply=async(text,actions,zoomLink=false,continuesPending=false)=>{
    const id=(await db.query("insert into copilot_deliveries(id,profile_id,organization_id,input_hash) values(gen_random_uuid(),$1,$2,md5($3||E'\\n\\ncrm')) returning id",[advisor,stratos,text])).rows[0].id;
-   const args=[stratos,advisor,id,text,{actions,clarification:'',zoom_link_requested:zoomLink}];
+   const args=[stratos,advisor,id,text,{actions,clarification:'',zoom_link_requested:zoomLink,continues_pending:continuesPending}];
    const statement='select fn_copilot_apply_crm_turn($1,$2,$3,$4,$5) result';
    return { result:(await db.query(statement,args)).rows[0].result, replay:()=>db.query(statement,args) };
   };
   const noteText='Busca una segunda casa o unidad de negocio, cerca de la playa. Viaje en marzo o abril. Presupuesto de USD 400 000 y 30% de enganche.';
   const text='Nicolás barrón o algo así busca una segunda casa o unidad de negocio, cerca de la playa. Viaja en marzo o abril, 400 mil dólares, 30% de enganche. Agenda el Zoom a las 12 de California, tres de Cancún, pásalo al siguiente ciclo, guárdame el Discovery, y recuérdame un día y una hora antes. Hay que mandar la liga de Zoom.';
   const when={reference:'Nicolás',local_time:'2040-12-03T12:00',timezone:'America/Los_Angeles'};
+  await db.query("insert into zoom_agendados(organization_id,lead_id,estatus,fecha_zoom,discovery) values($1,$2,'Agendado','2040-12-03','Nota previa del presentador')",[stratos,lead]);
   const compound=await apply(text,[
    {kind:'move',...when,stage:'Zoom Agendado',evidence:'pásalo al siguiente ciclo'},
-   {kind:'note',reference:'Nicolás',text:noteText,evidence:'guárdame el Discovery'},
+   {kind:'note',reference:'Nicolás',text:noteText,evidence:'guárdame el Discovery',discovery:true},
    {kind:'reminder',...when,before_days:1,text:'Zoom con Nicolás',evidence:'recuérdame un día y una hora antes'},
    {kind:'reminder',...when,before_minutes:60,text:'Zoom con Nicolás',evidence:'recuérdame un día y una hora antes'},
   ],true);
   assert.equal(compound.result.ok,true,JSON.stringify(compound.result));
+  assert.match(compound.result.reply.text,/disponible en Control de Zooms/);
+  const mirror=(await db.query('select discovery from zoom_agendados where lead_id=$1',[lead])).rows[0].discovery;
+  assert.equal(mirror,'Nota previa del presentador\n\n'+noteText);
   assert.match(compound.result.reply.text,/liga de Zoom .* queda pendiente/);
   const changed=(await db.query('select stage,selected_time,next_action_at from leads where id=$1',[lead])).rows[0];
   assert.equal(changed.stage,'Zoom Agendado');
@@ -231,15 +237,31 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
   assert.equal(ambiguous.result.crm_pending.length,2);
   assert.match(ambiguous.result.reply.text,/más de una ficha de «Diana»/);
   assert.match(ambiguous.result.reply.text,/Guardé la nota/);
-  const followup=await apply('Diana, la de la terminación 4637.',[{kind:'move',reference:'Diana',phone_suffix:'4637',stage:'Contáctame Ya',evidence:'la de la terminación 4637'}]);
-  assert.equal(followup.result.ok,true,JSON.stringify(followup.result));
+  const followup=await apply('4637',[{kind:'move',reference:'Diana',phone_suffix:'4637',stage:'Contáctame Ya',evidence:'4637',pending_position:1}],false,true);
+  assert.equal(followup.result.crm_pending.length,1,JSON.stringify(followup.result));
+  assert.equal(followup.result.crm_pending[0].reference,'Contacto Sin Relación');
+  assert.match(followup.result.reply.text,/Actualicé a Diana Segunda/);
   for(const [id,stage] of [[otherLead,'Segundo Intento'],[selectedLead,'Contáctame Ya'],[unrelated,'Segundo Intento']]){
    assert.equal((await db.query('select stage from leads where id=$1',[id])).rows[0].stage,stage);
   }
   for(const [utterance,expected] of [
    ['Llámale a Daniel a las cinco y ponme un recordatorio una hora antes. Muéveme a ambos al primer contacto.',true],
+   ['Agenda un Zoom con Nicolás el lunes a las doce de California',true],
    ['mételo como primer contacto',true], ['Me recuerdas llamar a Pedro en una hora',false],
    ['¿Cómo va el pipeline?',false], ['Mueve 30 clientes a segundo intento',false], ['Pídele a Luis que cambie a Diana de etapa',false],
   ]) assert.equal((await db.query('select _copilot_crm_turn_intent($1) result',[utterance])).rows[0].result,expected,utterance);
+  for(const [when,expected] of [
+   [{local_time:'2027-03-14T02:30'},null],
+   [{local_time:'2027-11-07T01:30'},null],
+   [{local_time:'2027-11-07T01:30',before_days:1},null],
+   [{local_time:'2027-11-07T12:00',before_days:1},'2027-11-06T19:00:00.000Z'],
+   [{local_time:'2027-11-07T12:00',before_minutes:60},'2027-11-07T19:00:00.000Z'],
+   [{local_time:'2027-11-07T24:00'},null],
+   [{local_time:'2027-11-07T12:00',in_minutes:20},null],
+  ]) {
+   const r=(await db.query("select _copilot_crm_action_time($1,'America/Los_Angeles') result",[when])).rows[0].result;
+   assert.equal(r?.toISOString()??null,expected,JSON.stringify(when));
+  }
+  assert.equal((await db.query("select _copilot_crm_followup('12 p.m.') result")).rows[0].result,true);
  } finally { await db.close(); }
 });
