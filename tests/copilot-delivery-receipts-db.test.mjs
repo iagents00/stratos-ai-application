@@ -14,6 +14,8 @@ test('delivery identity prevents replays and foreign receipts; incident channels
   await db.query('insert into organizations values($1),($2)',[a,b]);await db.query('insert into profiles values($1,$2,true,-1),($3,$4,true,-2)',[u,a,v,b]);
   await db.exec(readFileSync('supabase/migrations/317_copilot_delivery_receipts_and_incidents.sql','utf8'));
   await db.exec(readFileSync('supabase/migrations/321_copilot_background_turn_order.sql','utf8'));
+  const reliability=readFileSync('supabase/migrations/332_copilot_crm_delivery_reliability.sql','utf8');
+  await db.exec(reliability.slice(0,reliability.indexOf('create or replace function public._copilot_crm_turn_intent')));
   await assert.rejects(db.query('select copilot_delivery_begin($1,$2,$3,$4)',[id,'Create client','','crm']),/Session/);
   await db.query("select set_config('test.uid',$1,false)",[u]);
   const begin=()=>one('select copilot_delivery_begin($1,$2,$3,$4) r',[id,'Create client','','crm']);
@@ -22,6 +24,9 @@ test('delivery identity prevents replays and foreign receipts; incident channels
   const later='30000000-0000-4000-8000-000000000002';
   await db.query('select copilot_delivery_begin($1,$2,$3,$4)',[later,'Move the same client','','crm']);
   assert.equal((await one('select copilot_delivery_waiting($1) r',[later])).r,true);
+  await db.query("update copilot_deliveries set created_at=now()-interval '4 minutes' where id=$1",[id]);
+  assert.equal((await one('select copilot_delivery_waiting($1) r',[later])).r,false);
+  assert.equal((await begin()).r.run,false); // New messages proceed, but the old receipt cannot be replayed.
   await assert.rejects(db.query('select copilot_delivery_begin($1,$2,$3,$4)',[id,'Changed operation','','crm']),/operation/);
   await db.query("select set_config('test.uid',$1,false)",[v]);
   assert.equal((await one('select copilot_delivery_status($1) r',[id])).r,null);
