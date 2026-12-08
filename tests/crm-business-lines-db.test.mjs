@@ -65,6 +65,13 @@ test('business-aware registration, continuation, renaming and scoring stay organ
  const renamed=pipeline.map(s=>s.name==='M Contacto'?{...s,name:'Consulta inicial',previous_name:s.name}:s);
  await db.query('select fn_company_pipeline_publish($1,$2,$3,$4,null)',[admin,own,at,renamed]);
  result=(await db.query("select fn_org_business_match($1,'paciente') result",[own])).rows[0].result;assert.equal(result.entryStage,'Consulta inicial');assert.ok(result.stages.includes('Consulta inicial'));
+ const contextMigration=readFileSync('supabase/migrations/333_copilot_registered_crm_context.sql','utf8');
+ const matcherStart=contextMigration.indexOf('create or replace function public.fn_org_business_match');
+ const matcherEnd=contextMigration.indexOf('\nrevoke all on function public.fn_org_business_match',matcherStart);
+ await db.exec(contextMigration.slice(matcherStart,matcherEnd));
+ result=(await db.query("select fn_org_business_match($1,'Flor Nogueda, paciente interesada en bienes raíces') result",[own])).rows[0].result;
+ assert.equal(result.id,'real-estate');
+ result=(await db.query("select fn_org_business_match($1,'paciente') result",[own])).rows[0].result;assert.equal(result.id,'medicine');
  result=await stage({name:'Negocio desconocido',phone:'5215500000106',business:'Otro negocio',input_text:'Registra a Negocio desconocido'});assert.equal(result.needs_input,'business');
  const unknown=(await db.query("select token from bot_pending_actions where organization_id=$1 and consumed_at is null order by created_at desc limit 1",[own])).rows[0].token;
  assert.equal((await db.query('select _bot_execute_pending(-771,$1) result',[unknown])).rows[0].result.needs_input,'business');
