@@ -22,7 +22,7 @@ test('voice transcription and typed input reach the same structured CRM path wit
   let handler;
   const calls = [];
   const context = { timezone: 'America/Cancun', pipeline: ['Contáctame Ya', 'Zoom Agendado'], history: [], pending: [] };
-  const actor = { organization_id: '00000000-0000-0000-0000-000000000001', profile_id: 'own-user', chat_id: -1 };
+  const actor = { organization_id: '00000000-0000-0000-0000-000000000001', profile_id: 'own-user', chat_id: -1, crm_context_enabled: true };
   const requestId = '30000000-0000-4000-8000-000000000001';
   runInNewContext(stripTypeScriptTypes(source), {
     routes, classifyDelivery, failure, isRegistrationAcceptance, Response, AbortSignal, console,
@@ -83,7 +83,7 @@ test('a lost write response recovers the authenticated receipt without replaying
   let handler;
   let attemptedWrites = 0;
   let readbacks = 0;
-  const actor = { organization_id: '00000000-0000-0000-0000-000000000001', profile_id: 'own-user', chat_id: -1 };
+  const actor = { organization_id: '00000000-0000-0000-0000-000000000001', profile_id: 'own-user', chat_id: -1, crm_context_enabled: true };
   const requestId = '30000000-0000-4000-8000-000000000001';
   const saved = { ok: true, reply: { text: 'Guardé la nota y el recordatorio.' } };
   runInNewContext(stripTypeScriptTypes(source), {
@@ -113,4 +113,41 @@ test('a lost write response recovers the authenticated receipt without replaying
   assert.deepEqual(await response.json(), { ...saved, persisted: true, request_id: requestId });
   assert.equal(attemptedWrites, 1);
   assert.equal(readbacks, 1);
+});
+
+test('an open registration continues on its draft instead of searching for an existing lead', async () => {
+  const source = readFileSync('supabase/functions/copilot-deliver/index.ts', 'utf8').replace(/^import .*;\r?\n/gm, '');
+  let handler;
+  const calls = [];
+  const actor = { organization_id: '410570d9-2ce4-46eb-b77b-4a732861e238', profile_id: 'gerardo', chat_id: -9001, crm_context_enabled: true };
+  const text = 'Próxima acción es buscar las propiedades y presentarlas en un lapso o mayor de una semana a la cliente Flor Nogueda';
+  const requestId = '30000000-0000-4000-8000-000000000003';
+  runInNewContext(stripTypeScriptTypes(source), {
+    routes, classifyDelivery, failure, isRegistrationAcceptance, Response, AbortSignal, console,
+    planCrmTurn: async () => { throw new Error('An open registration should use its draft'); },
+    Deno: { env: { get: k => ({ SB_URL: 'https://db.invalid', SB_ANON_KEY: 'public', SB_SERVICE_ROLE_KEY: 'service', OPENAI_API_KEY: 'mock-key' }[k]) }, serve: h => { handler = h; } },
+    fetch: async (url, options) => {
+      const method = url.split('/').at(-1);
+      calls.push(method);
+      const args = JSON.parse(options.body);
+      if (method === 'copilot_ingress_actor') return Response.json(actor);
+      if (method === 'copilot_delivery_begin') return Response.json({ run: true, id: args.p_id });
+      if (method === 'copilot_delivery_waiting') return Response.json(false);
+      if (method === 'fn_copilot_crm_turn_context') return Response.json({ registration: { name: 'Flor Nogueda', payload: { _ready: false } } });
+      if (method === 'bot_stage_create_lead_pre_tarjeta') {
+        assert.equal(args.p_telegram_chat_id, actor.chat_id);
+        assert.equal(args.p_args.name, 'Flor Nogueda');
+        assert.equal(args.p_args.next_action, 'buscar las propiedades y presentarlas en un lapso o mayor de una semana');
+        return Response.json({ ok: true, reply: { text: 'Anoté la próxima acción para Flor Nogueda. ¿Para qué fecha y hora la agendo?' } });
+      }
+      if (method === 'fn_copilot_delivery_finish') return Response.json(true);
+      throw new Error('Unexpected route ' + method);
+    },
+  });
+  const response = await handler({ method: 'POST', headers: new Headers({ Authorization: 'Bearer user' }),
+    json: async () => ({ route: 'crm', chat_id: actor.chat_id, request_id: requestId, text }) });
+  assert.equal(response.status, 200);
+  const saved = await response.json();
+  assert.match(saved.reply.text, /¿Para qué fecha y hora/, JSON.stringify({ saved, calls }));
+  assert.deepEqual(calls, ['copilot_ingress_actor', 'copilot_delivery_begin', 'copilot_delivery_waiting', 'fn_copilot_crm_turn_context', 'bot_stage_create_lead_pre_tarjeta', 'fn_copilot_delivery_finish']);
 });
