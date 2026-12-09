@@ -218,11 +218,28 @@ test('the interpreter cannot accept a draft that does not exist and each attempt
   assert.deepEqual(models, MODELS);
 });
 
+test('an exhausted balance stops at once instead of trying every model', async () => {
+  const models = [];
+  await assert.rejects(planRegistrationTurn({ key: 'k', text: 'x', context: {}, wait: async () => {}, fetcher: async (_url, request) => {
+    models.push(JSON.parse(request.body).model);
+    return Response.json({ error: { code: 'credit_balance_exhausted' } }, { status: 429 });
+  } }), error => error.quota === true && error.planning === true && error.status === 429);
+  assert.deepEqual(models, [MODELS[0]]);
+});
+
 test('sample evaluations are rejected for a signed-in person', async () => {
   const source = readFileSync('supabase/functions/copilot-deliver/index.ts', 'utf8').replace(/^import .*;\r?\n/gm, '');
   let handler;
-  runInNewContext(stripTypeScriptTypes(source), { Response, planRegistrationTurn: () => assert.fail('must not run'),
+  let evaluated = 0;
+  runInNewContext(stripTypeScriptTypes(source), { Response, atob, planRegistrationTurn: async () => { evaluated++; return { intent: 'other' }; },
     Deno: { env: { get: k => ({ SB_SERVICE_ROLE_KEY: 'service' }[k] ?? 'x') }, serve: h => { handler = h; } } });
-  const response = await handler({ method: 'POST', headers: new Headers({ Authorization: 'Bearer user' }), json: async () => ({ evaluate: 'registration', text: 'x' }) });
-  assert.equal(response.status, 403);
+  const jwt = role => 'Bearer x.' + Buffer.from(JSON.stringify({ role })).toString('base64url') + '.sig';
+  for (const token of ['Bearer user', jwt('anon'), jwt('authenticated')]) {
+    const response = await handler({ method: 'POST', headers: new Headers({ Authorization: token }), json: async () => ({ evaluate: 'registration', text: 'x' }) });
+    assert.equal(response.status, 403, token);
+  }
+  assert.equal(evaluated, 0);
+  const allowed = await handler({ method: 'POST', headers: new Headers({ Authorization: jwt('service_role') }), json: async () => ({ evaluate: 'registration', text: 'x', context: {}, now: '2026-12-08T00:00:00Z' }) });
+  assert.equal(allowed.status, 200);
+  assert.deepEqual(await allowed.json(), { plan: { intent: 'other' } });
 });

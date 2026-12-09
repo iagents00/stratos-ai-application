@@ -7,7 +7,7 @@ export function classifyDelivery(status,body){
 }
 // nothingSaved is only for failures before any write could start.
 export function failure(code,nothingSaved=false){
- return {status:'uncertain',code,response:{ok:false,error:code,reply:{text:nothingSaved?'El servicio de inteligencia artificial está saturado y no alcancé a procesar tu mensaje. No guardé ni cambié nada. Envíamelo otra vez en un momento.':'No pude confirmar la respuesta del asistente. Tu solicitud quedó identificada; revisa la conversación antes de repetirla. Ya avisamos al equipo de soporte.',inline_keyboard:[]}}};
+ return {status:'uncertain',code,response:{ok:false,error:code,reply:{text:nothingSaved?'El servicio de inteligencia artificial no está disponible en este momento y no alcancé a procesar tu mensaje. No guardé ni cambié nada. Envíamelo otra vez en un momento.':'No pude confirmar la respuesta del asistente. Tu solicitud quedó identificada; revisa la conversación antes de repetirla. Ya avisamos al equipo de soporte.',inline_keyboard:[]}}};
 }
 export function isRegistrationAcceptance(text){
  const clean=String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
