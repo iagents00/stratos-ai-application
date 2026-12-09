@@ -528,3 +528,26 @@ test('«no lo veo» right after a registration is checked in the CRM, not echoed
   assert.match(turn.asked[0].instructions, /no lo veo en Zoom Agendado/);
   assert.match(turn.asked[1].instructions, /Nunca concluyas que alguien no está en una etapa/);
 });
+
+test('a budget currency the person never said is not guessed', () => {
+  const plan = { ...emptyPlan, intent: 'register', name: 'Rodrigo Ejemplo', budget_amount: 800000, budget_currency: 'pesos' };
+  const context = { appointment_stages: [] };
+  // «800 k» for a client from Miami: the card asks for the currency instead of saying pesos.
+  assert.equal(registrationArgs({ plan, text: 'Es de Miami y tiene presupuesto de 800 k', context }).budget_currency, undefined);
+  assert.equal(registrationArgs({ plan, text: 'Tiene 800 mil pesos', context }).budget_currency, 'pesos');
+  assert.equal(registrationArgs({ plan: { ...plan, budget_currency: 'USD' }, text: 'Usd', context }).budget_currency, 'USD');
+  // Said in an earlier message of the same registration.
+  const history = [{ role: 'user', text: 'Presupuesto de 2 millones de dólares' }];
+  assert.equal(registrationArgs({ plan: { ...plan, budget_currency: 'USD' }, text: 'Regístralo', context: { ...context, history } }).budget_currency, 'USD');
+});
+
+test('«why is it not in the pipeline» is checked in the CRM and answered with how to refresh the screen', async () => {
+  const turn = await runTurn({ text: '¿Por qué no aparece en el pipeline en Contáctame Ya?', context: { ...unrecognized, history: [{ role: 'ai', text: '▸ Listo · registré a Rodrigo Ejemplo' }] },
+    answers: { fn_copilot_assistant_lookup: [{ consulta: 'contacto', buscado: 'Rodrigo Ejemplo', resultado: { total: 1, coincidencias: [{ nombre: 'Rodrigo Ejemplo', etapa: 'Contáctame Ya' }] } }] },
+    model: [says('consulta', '', [{ name: 'contacto', query: 'Rodrigo Ejemplo' }]), { reply: 'Sí está guardado en Contáctame Ya. Cierra la app por completo y vuelve a abrirla.' }] });
+  assert.deepEqual(turn.call('fn_copilot_assistant_lookup').args.p_lookups, [{ name: 'contacto', query: 'Rodrigo Ejemplo' }]);
+  assert.match(turn.asked[0].instructions, /por qué no aparece en Contáctame Ya/);
+  assert.match(turn.asked[0].instructions, /Nunca contestes que no tienes acceso al pipeline/);
+  assert.match(turn.asked[1].instructions, /cierre la app por completo y la vuelva a abrir/);
+  assert.match(turn.asked[1].instructions, /nunca menciones «resultados»/);
+});
