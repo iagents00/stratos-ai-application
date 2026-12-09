@@ -6,7 +6,7 @@
 >
 > ¿Buscás un botón o un texto y no está acá? `npm run buscar "texto"`
 
-**320 archivos · 88.491 líneas**
+**320 archivos · 88.519 líneas**
 
 ---
 
@@ -21,7 +21,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | **CRM** | `src/dental-demo/TenantHuliWorkspace.jsx`<br>`src/app/views/CRM/index.jsx` | 11<br>6761 |
 | **Space** | _sin vista propia (redirige a otra)_ | — |
 | **Plan Semanal** | `src/app/views/PlanSemanal.jsx` | 516 |
-| **Copilot** | `src/dental-demo/TenantHuliWorkspace.jsx`<br>`src/app/views/Copilot.jsx` | 11<br>2013 |
+| **Copilot** | `src/dental-demo/TenantHuliWorkspace.jsx`<br>`src/app/views/Copilot.jsx` | 11<br>2041 |
 | **Marketing** | `src/app/views/ISpaceBoard.jsx`<br>`src/app/views/Marketing.jsx` | 148<br>3084 |
 | **Actividades** | `src/app/views/ISpaceBoard.jsx`<br>`src/app/views/Marketing.jsx` | 148<br>3084 |
 | **Equipo** | `src/app/views/ISpaceBoard.jsx`<br>`src/app/views/Marketing.jsx` | 148<br>3084 |
@@ -187,7 +187,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | `index.jsx` | 6761 | _sin describir_ |
 | `components.jsx` | 5687 | Todos los sub-componentes del módulo CRM |
 | `Marketing.jsx` | 3084 | _sin describir_ |
-| `Copilot.jsx` | 2013 | _sin describir_ |
+| `Copilot.jsx` | 2041 | _sin describir_ |
 | `index.jsx` | 1562 | Generador de landing pages inmobiliarias |
 | `index.jsx` | 1223 | Panel "Control de Zooms" — pestaña dentro de Comando Directivo (Duke). |
 | `Profile.jsx` | 1125 | vista de perfil del asesor. |
@@ -573,10 +573,10 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | ¿A qué cliente se le cobra? (ej: Duke) | `src/app/views/CuentasCobro.jsx:321` |
 | ¿Cómo funciona el Escáner IA? | `src/app/views/RRHHModule.jsx:820` |
 | ¿Cuánto te llevó? (opcional) | `src/app/views/Marketing.jsx:2469` |
-| ¿Cuánto? | `src/app/views/Copilot.jsx:1269` |
+| ¿Cuánto? | `src/app/views/Copilot.jsx:1287` |
 | ¿De qué empresa es? | `src/app/views/Marketing.jsx:1598` |
 | ¿De qué empresa? | `src/app/views/Marketing.jsx:1742` |
-| ¿De qué es? (opcional) | `src/app/views/Copilot.jsx:1282` |
+| ¿De qué es? (opcional) | `src/app/views/Copilot.jsx:1300` |
 | ¿De qué se habla acá? (opcional) | `src/app/views/ChatEquipo.jsx:529` |
 | ¿Eliminar usuario? | `src/app/features/Admin/AdminPanel.jsx:513` |
 | ¿En qué empresa? (opcional) | `src/app/views/Marketing.jsx:2460` |
@@ -622,7 +622,7 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Acciones acumuladas · Asesores vs. iAgents | `src/app/views/Dash.jsx:85` |
 | Acciones de cierre IA | `src/app/views/CRM/components.jsx:5429` |
 | Acciones por bloque | `src/app/features/Admin/RailsSettings.jsx:79` |
-| Activa tu Copilot AI | `src/app/views/Copilot.jsx:1971` |
+| Activa tu Copilot AI | `src/app/views/Copilot.jsx:1999` |
 | Activar para el equipo | `src/app/features/Admin/RailsSettings.jsx:72` |
 | Activar solo lectura | `src/app/features/Admin/WhatsAppOnboardingAdmin.jsx:312` |
 | Actividad | `src/app/features/Projects/ProjectWeekPlanner.jsx:176` |
@@ -668,7 +668,7 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Agregar propiedad | `src/app/views/LandingPages/CreateWorkspace.jsx:44` |
 | Agregar tarea de prioridad… | `src/app/views/PlanSemanal.jsx:486` |
 | Agregar una columna propia a la hoja | `src/app/views/Marketing.jsx:1466` |
-| Ahora no | `src/app/views/Copilot.jsx:1916` |
+| Ahora no | `src/app/views/Copilot.jsx:1944` |
 | Al mover un cliente a | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:375` |
 | ALDEA ZAMA · TULUM | `src/app/views/LandingPages/index.jsx:308` |
 | Alergias registradas | `src/dental-demo/ClinicalDemoApp.jsx:272` |
@@ -758,13 +758,13 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Canal de la gestión | `src/app/views/MiDia.jsx:44` |
 | Canales | `src/app/views/ChatEquipo.jsx:303` |
 | Cancelar | `src/app/features/Admin/AdminPanel.jsx:518` |
-| Cancelar comentario | `src/app/views/Copilot.jsx:1250` |
+| Cancelar comentario | `src/app/views/Copilot.jsx:1268` |
 | CANDIDATO IDENTIFICADO | `src/app/views/RRHHModule.jsx:747` |
 | Características | `src/app/views/LandingPages/index.jsx:707` |
 | Cargando accesos… | `src/app/features/Admin/PlatformAdminConsole.jsx:143` |
 | Cargando actividad… | `src/app/features/Projects/ProjectWorkspace.jsx:372` |
 | Cargando clientes… | `src/app/features/Admin/PlatformCompanyCRM.jsx:252` |
-| Cargando conversación… | `src/app/views/Copilot.jsx:1166` |
+| Cargando conversación… | `src/app/views/Copilot.jsx:1179` |
 | Cargando conversaciones… | `src/app/views/WhatsApp.jsx:263` |
 | Cargando demo dental… | `src/main.jsx:324` |
 | Cargando el catálogo de tu empresa… | `src/app/views/LandingPages/CreateWorkspace.jsx:46` |
@@ -822,7 +822,7 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Clínica Dental · Demo | `src/dental-demo/DentalProfile.jsx:11` |
 
 
-_(943 textos más — usá `npm run buscar "texto"`)_
+_(946 textos más — usá `npm run buscar "texto"`)_
 
 ---
 
@@ -835,7 +835,7 @@ hacen. Agregarles un bloque `/** ... */` arriba los hace aparecer solos acá.
 - `src/app/App.jsx` (3388 líneas)
 - `src/app/views/Marketing.jsx` (3084 líneas)
 - `src/app/features/MetaPanel/index.jsx` (2359 líneas)
-- `src/app/views/Copilot.jsx` (2013 líneas)
+- `src/app/views/Copilot.jsx` (2041 líneas)
 - `src/landing/PrivacyPolicy.jsx` (1222 líneas)
 - `src/landing/ManualMarketing.jsx` (1026 líneas)
 - `src/landing/Diagnostico.jsx` (974 líneas)

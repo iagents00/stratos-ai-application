@@ -15,7 +15,7 @@ import ProjectCopilot from "../features/Projects/ProjectCopilot";
  */
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { Send, Sparkles, RefreshCw, Mic, Square, X, ChevronDown, ChevronUp, ChevronLeft, Bot, BookOpen, Play, Pause, Bell, Camera, Paperclip } from "lucide-react";
+import { Send, ArrowUp, Sparkles, RefreshCw, Mic, Square, X, ChevronDown, ChevronUp, ChevronLeft, Bot, BookOpen, Play, Pause, Bell, Camera, Paperclip } from "lucide-react";
 import CopilotReminderSettings from "../components/CopilotReminderSettings";
 import { followupButtons } from "../../lib/copilot-reminders";
 import { P, LP, font, fontDisp, chatType } from "../../design-system/tokens";
@@ -327,6 +327,14 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
   }, [reload, isDemo]);
 
   useEffect(() => { sendingRef.current = sending; }, [sending]);
+  const [composerFocused, setComposerFocused] = useState(false);
+  // The box grows with what is written or dictated, up to its maximum height.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el || el.tagName !== "TEXTAREA") return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 150)}px`;
+  }, [input]);
   useEffect(() => { eligiendoTareaRef.current = !!pendingEvidence; }, [pendingEvidence]);
 
   useEffect(() => {
@@ -1042,7 +1050,8 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
   }, [recording, finishRecording, cancelRecording]);
 
   const onKeyDown = (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    // isComposing: Enter that closes an accent or autocorrect suggestion must not send.
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) {
       e.preventDefault();
       // Con una nota de voz esperando y nada escrito, Enter la envía — el mismo
       // gesto que durante la grabación, por si tocaron «Listo» con el mouse.
@@ -1052,12 +1061,16 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
   };
 
   /* ── Colores burbujas ── */
-  const bubbleUserBg = `linear-gradient(135deg, ${T.accent} 0%, ${isLight ? T.accentDark : T.accentSoft} 100%)`;
-  const bubbleUserTxt = T.onAccent;
+  // Neutral, like Claude: color is reserved for the action buttons.
+  const bubbleUserBg = isLight ? "#EEF1F5" : "rgba(255,255,255,0.075)";
+  const bubbleUserTxt = T.txt;
   const bubbleAiBg = isLight ? "#FFFFFF" : `${T.bg3}D1`;
   const bubbleAiBd = isLight ? "rgba(15,23,42,0.08)" : "rgba(255,255,255,0.08)";
   const bgArea = isLight ? "#F8FAFC" : T.bg;
   const composerBg = isLight ? "#FFFFFF" : `${T.surface}F2`;
+  const neutralSurface = isLight ? "rgba(15,23,42,0.045)" : "rgba(255,255,255,0.06)";
+  const neutralBorder = isLight ? "rgba(15,23,42,0.10)" : "rgba(255,255,255,0.10)";
+  const neutralBorderStrong = isLight ? "rgba(15,23,42,0.22)" : "rgba(255,255,255,0.22)";
 
   // El motion del avatar solo vive en la ÚLTIMA respuesta del asistente (la
   // más reciente); las burbujas anteriores quedan estáticas. Se recalcula en
@@ -1219,9 +1232,9 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
           Tarda unos segundos. Sin este aviso parece que el botón no hizo nada y
           la persona lo vuelve a tocar. */}
       {transcribiendo && (
-        <div style={{ margin: "0 14px 4px", padding: "8px 12px", borderRadius: 10, background: `${T.accent}14`, border: `1px solid ${T.accent}40`, display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-          <span style={{ width: 8, height: 8, borderRadius: "50%", background: T.accent, flexShrink: 0, animation: "pulse 1.2s ease-in-out infinite" }} />
-          <span style={{ flex: 1, fontSize: 12.5, fontWeight: 500, color: T.accent, fontFamily: fontDisp }}>
+        <div style={{ margin: "0 14px 6px", padding: "8px 12px", borderRadius: 12, background: neutralSurface, border: `1px solid ${neutralBorder}`, display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+          <span style={{ width: 7, height: 7, borderRadius: "50%", background: T.txt3, flexShrink: 0, animation: "pulse 1.2s ease-in-out infinite" }} />
+          <span style={{ flex: 1, fontSize: 12.5, fontWeight: 500, color: T.txt2, fontFamily: fontDisp }}>
             Convirtiendo tu voz en texto…
           </span>
         </div>
@@ -1229,15 +1242,20 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
 
       {/* ── Barra de grabación ── */}
       {recording && (
-        <div style={{ margin: "0 14px 4px", padding: "8px 12px", borderRadius: 10, background: "rgba(239,68,68,0.10)", border: "1px solid rgba(239,68,68,0.30)", display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-          <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#EF4444", flexShrink: 0, animation: "pulse 1.2s ease-in-out infinite" }} />
-          <span style={{ flex: 1, fontSize: 12.5, fontWeight: 500, color: isLight ? "#B91C1C" : "#FCA5A5", fontFamily: fontDisp }}>
-            Grabando {fmtRecSecs(recordSecs)}
-            {voiceTranscript ? <span style={{ fontWeight: 400, opacity: 0.9, marginLeft: 6, fontSize: 12 }}>({voiceTranscript})</span> : null}
-            {speechDown && !voiceTranscript ? <span style={{ fontWeight: 400, opacity: 0.9, marginLeft: 6, fontSize: 12 }}>(al terminar convertiré tu audio en texto)</span> : null}
-          </span>
-          <button onClick={cancelRecording} title="Esc" style={{ padding: "3px 8px", borderRadius: 6, background: "transparent", border: `1px solid ${T.border}`, color: T.txt2, fontSize: 12, fontFamily: font, cursor: "pointer" }}><X size={10} /> Cancelar</button>
-          <button onClick={finishRecording} title="Listo (con Enter se envía directo)" style={{ padding: "3px 10px", borderRadius: 6, border: "none", background: "#EF4444", color: "#FFF", fontSize: 12, fontWeight: 600, fontFamily: fontDisp, cursor: "pointer" }}><Square size={9} /> Listo</button>
+        <div style={{ margin: "0 14px 6px", padding: "10px 12px", borderRadius: 14, background: neutralSurface, border: `1px solid ${neutralBorder}`, display: "flex", alignItems: "flex-start", gap: 10, flexShrink: 0 }}>
+          <span style={{ width: 7, height: 7, borderRadius: "50%", background: T.txt2, flexShrink: 0, marginTop: 6, animation: "pulse 1.2s ease-in-out infinite" }} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 600, color: T.txt3, fontFamily: fontDisp, fontVariantNumeric: "tabular-nums", letterSpacing: "0.01em" }}>
+              Escuchando · {fmtRecSecs(recordSecs)}
+            </div>
+            {voiceTranscript
+              ? <div style={{ marginTop: 3, fontSize: 14, lineHeight: 1.45, color: T.txt, fontFamily: fontDisp, maxHeight: 132, overflowY: "auto", wordBreak: "break-word" }}>{voiceTranscript}</div>
+              : <div style={{ marginTop: 3, fontSize: 13, color: T.txt3, fontFamily: fontDisp }}>{speechDown ? "Al terminar convertiré tu audio en texto." : "Habla con naturalidad; aquí verás lo que voy entendiendo."}</div>}
+          </div>
+          <div style={{ display: "flex", gap: 6, flexShrink: 0, alignSelf: "flex-end" }}>
+            <button onClick={cancelRecording} title="Esc" style={{ height: 30, padding: "0 10px", borderRadius: 9, background: "transparent", border: `1px solid ${neutralBorder}`, color: T.txt2, fontSize: 12.5, fontFamily: fontDisp, cursor: "pointer" }}>Cancelar</button>
+            <button onClick={finishRecording} title="Listo (con Enter se envía directo)" style={{ height: 30, padding: "0 12px", borderRadius: 9, border: "none", background: T.accent, color: T.onAccent, fontSize: 12.5, fontWeight: 600, fontFamily: fontDisp, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}><Square size={9} fill="currentColor" /> Listo</button>
+          </div>
         </div>
       )}
 
@@ -1299,20 +1317,29 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
           overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: T.txt, fontFamily: font,
           background: T.glass, border: `1px solid ${T.border}`, borderRadius: 8, cursor: "pointer",
         }}>Regresar al expediente de {leadContext.name}</button>}
-      <div style={{ padding: "8px 12px calc(10px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))", background: composerBg, borderTop: `1px solid ${T.border}`, flexShrink: 0 }}>
-       <div style={{ display: "flex", alignItems: "flex-end", gap: 8, width: "100%", maxWidth: "none" }}>
+      <div style={{ padding: "8px 12px calc(10px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))", background: composerBg, flexShrink: 0 }}>
+       <div
+        onClick={(e) => { if (e.target === e.currentTarget) inputRef.current?.focus(); }}
+        style={{
+          display: "flex", alignItems: "flex-end", gap: 4, width: "100%", padding: "5px 5px 5px 6px", borderRadius: 22,
+          background: isLight ? "#FFFFFF" : "rgba(255,255,255,0.045)",
+          border: `1px solid ${composerFocused ? neutralBorderStrong : neutralBorder}`,
+          boxShadow: isLight ? "0 1px 2px rgba(15,23,42,0.04), 0 4px 14px rgba(15,23,42,0.05)" : "none",
+          transition: "border-color .15s",
+        }}>
         {/* Adjuntar: evidencia de tarea (marketing) o captura de un pago (tenants
             con copilotGastoFoto, hoy NSG). Es el mismo botón; cambia a dónde va
-            la imagen. Si el tenant no tiene ninguno de los dos, ni se renderiza. */}
-        {!isDemo && (isMarketing || puedeCajaFoto || (!isMarketing && !puedeCajaFoto)) && (
+            la imagen. */}
+        {!isDemo && (
           <>
             <button type="button"
               title={(isMarketing || !puedeCajaFoto) ? "Adjuntar foto o video de evidencia" : "Mandar la captura de un pago"}
+              aria-label="Adjuntar"
               onClick={() => evInputRef.current?.click()} disabled={attaching || sending}
-              style={{ width: 36, height: 36, borderRadius: 10, flexShrink: 0, border: "none", background: "transparent", color: attaching ? T.accent : T.txt3, cursor: (attaching || sending) ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              style={{ ...{ width: 34, height: 34, borderRadius: 10, flexShrink: 0, border: "none", background: "transparent", display: "flex", alignItems: "center", justifyContent: "center" }, color: T.txt3, cursor: (attaching || sending) ? "default" : "pointer" }}>
               {attaching
                 ? <RefreshCw size={17} strokeWidth={2} style={{ animation: "spin 1s linear infinite" }} />
-                : (isMarketing || !puedeCajaFoto) ? <Camera size={18} strokeWidth={2} /> : <Paperclip size={18} strokeWidth={2} />}
+                : (isMarketing || !puedeCajaFoto) ? <Camera size={18} strokeWidth={1.9} /> : <Paperclip size={18} strokeWidth={1.9} />}
             </button>
             <input ref={evInputRef} type="file"
               accept={(isMarketing || !puedeCajaFoto) ? "image/*,video/*" : "image/*"}
@@ -1320,36 +1347,37 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
               style={{ display: "none" }} />
           </>
         )}
-        {/* Botón micrófono */}
-        <button type="button" onClick={recording ? finishRecording : startRecording} disabled={sending || isDemo} title={isDemo ? "Voz disponible en tu cuenta" : "Dictar mensaje"}
-          style={{ width: 36, height: 36, borderRadius: 10, flexShrink: 0, border: "none", background: "transparent", color: recording ? "#EF4444" : T.txt3, cursor: sending ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <Mic size={18} strokeWidth={2} />
-        </button>
 
-        {/* Input */}
-        <input
-          ref={inputRef} type="text" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown}
+        {/* Texto: crece con lo que escribes o dictas, hasta seis renglones */}
+        <textarea
+          ref={inputRef} rows={1} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown}
+          onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)}
           placeholder={commenting ? "Escribe tu comentario…" : "Escríbele al asistente…"} disabled={sending || recording}
+          enterKeyHint="send" aria-label="Mensaje para el asistente"
           style={{
-            flex: 1, minWidth: 0, height: 40, padding: "0 14px", borderRadius: 20,
-            background: isLight ? "#F1F5F9" : "rgba(255,255,255,0.06)",
-            border: `1px solid ${isLight ? "rgba(15,23,42,0.08)" : "rgba(255,255,255,0.10)"}`,
-            color: T.txt, fontSize: chatType.input, fontFamily: fontDisp, outline: "none", transition: "border-color 0.15s"
+            flex: 1, minWidth: 0, minHeight: 34, maxHeight: 150, padding: "7px 6px", resize: "none", overflowY: "auto",
+            background: "transparent", border: "none", outline: "none", boxShadow: "none",
+            color: T.txt, fontSize: chatType.input, lineHeight: 1.4, fontFamily: fontDisp,
           }}
-          onFocus={(e) => { e.currentTarget.style.borderColor = T.accent; }}
-          onBlur={(e) => { e.currentTarget.style.borderColor = isLight ? "rgba(15,23,42,0.08)" : "rgba(255,255,255,0.10)"; }}
         />
 
-        {/* Botón enviar */}
-        <button type="button" onClick={() => send(input)} disabled={sending || !input.trim()}
+        {/* Dictar */}
+        <button type="button" onClick={recording ? finishRecording : startRecording} disabled={sending || isDemo}
+          title={isDemo ? "Voz disponible en tu cuenta" : recording ? "Terminar dictado" : "Dictar mensaje"} aria-label="Dictar"
+          style={{ ...{ width: 34, height: 34, borderRadius: 10, flexShrink: 0, border: "none", background: "transparent", display: "flex", alignItems: "center", justifyContent: "center" }, color: recording ? T.txt : T.txt3, background: recording ? neutralSurface : "transparent", cursor: sending ? "default" : "pointer" }}>
+          <Mic size={18} strokeWidth={1.9} />
+        </button>
+
+        {/* Enviar: el único elemento con color */}
+        <button type="button" onClick={() => send(input)} disabled={sending || !input.trim()} aria-label="Enviar"
           style={{
-            width: 36, height: 36, borderRadius: 10, flexShrink: 0, border: "none",
-            background: (sending || !input.trim()) ? "transparent" : T.accent,
+            width: 34, height: 34, borderRadius: "50%", flexShrink: 0, border: "none",
+            background: (sending || !input.trim()) ? neutralSurface : T.accent,
             color: (sending || !input.trim()) ? T.txt3 : T.onAccent,
             cursor: (sending || !input.trim()) ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center",
-            transition: "all .15s"
+            transition: "background .15s, color .15s"
           }}>
-          <Send size={16} strokeWidth={2.2} />
+          {sending ? <RefreshCw size={15} strokeWidth={2.2} style={{ animation: "spin 1s linear infinite" }} /> : <ArrowUp size={17} strokeWidth={2.4} />}
         </button>
        </div>
       </div>
@@ -1610,7 +1638,7 @@ function Bubble({ m, T, isLight, userBg, userTxt, aiBg, aiBd, onPick, sending, i
         color: isUser ? userTxt : T.txt, fontSize: chatType.body, lineHeight: chatType.bodyLh, fontFamily: fontDisp,
         letterSpacing: "-0.02em",
         wordBreak: "break-word", opacity: m.pending ? 0.7 : 1,
-        boxShadow: isLight ? (isUser ? `0 3px 10px ${T.accent}28` : "0 1px 4px rgba(15,23,42,0.03)") : "none"
+        boxShadow: isLight && !isUser ? "0 1px 4px rgba(15,23,42,0.03)" : "none"
       }}>
         {/* Evidencia adjunta: la miniatura SE VE en el chat y se abre a pantalla completa (estilo WhatsApp) */}
         {m.imageUrl && (
