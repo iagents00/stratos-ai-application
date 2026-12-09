@@ -52,6 +52,7 @@ Deno.serve(async req=>{
      const match=body.text.match(/pr[oó]xima\s+acci[oó]n\s*(?:es|ser[ií]a|:)?\s*(.+?)(?:\s+a\s+(?:la\s+)?cliente\s+.+)?$/i);
      const staged=await rpc('bot_stage_create_lead_pre_tarjeta',{p_telegram_chat_id:actor.chat_id,p_args:{
       input_text:body.text,name:context.registration.name,...(match?.[1]?{next_action:match[1].trim()}:{}),
+      ...(context.registration.next_action_at?{next_action_at:context.registration.next_action_at}:{}),
      }},serviceToken);
      result=staged?.reply?.text?{status:'completed',response:staged,code:null}:classifyDelivery(200,staged);
     }else{
