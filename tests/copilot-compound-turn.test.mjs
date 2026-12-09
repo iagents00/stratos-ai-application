@@ -184,14 +184,19 @@ test('another topic leaves the draft untouched and reaches its own engine', asyn
   assert.ok(crm.call('fn_copilot_apply_crm_turn'));
 });
 
-test('a saturated interpreter falls back, and says nothing was saved when no engine could start', async () => {
+test('a saturated or unpaid interpreter hands the turn to the original engine instead of failing', async () => {
   const down = Object.assign(new Error('busy'), { status: 429, planning: true });
   const fresh = await runTurn({ text: 'Registra a Dana', context: { registration_intent: true, crm_intent: false }, plan: down });
   assert.ok(fresh.call('copilot-transcribe'));
+  const unpaid = Object.assign(new Error('Model quota exhausted'), { status: 429, quota: true, final: true, planning: true });
+  // A registration that also looks like a CRM order: both interpreters are out of credit.
+  const both = await runTurn({ text: 'Registra a Dana, 998 000 0000, próxima acción Zoom mañana a las 3', context: { registration_intent: true, crm_intent: true }, plan: unpaid, crmPlan: unpaid });
+  assert.ok(both.call('copilot-transcribe'));
+  assert.equal(both.call('fn_copilot_apply_crm_turn'), undefined);
   const crm = await runTurn({ text: 'Pon próxima acción', context: { crm_intent: true }, crmPlan: down });
-  assert.match(crm.body.reply.text, /No guardé ni cambié nada/);
-  assert.equal(crm.call('fn_copilot_delivery_finish').args.p_code, 'provider_rate_limit');
-  assert.equal(crm.call('copilot-transcribe'), undefined);
+  assert.ok(crm.call('copilot-transcribe'));
+  assert.equal(crm.call('fn_copilot_apply_crm_turn'), undefined);
+  assert.doesNotMatch(crm.body.reply.text ?? '', /no está disponible/);
 });
 
 test('card arguments keep only dictated phones, real names and the appointment date', () => {
