@@ -116,6 +116,10 @@ begin
      from public.organizations o,jsonb_array_elements(case when jsonb_typeof(o.meta_config#>'{crm,businessLines}')='array' then o.meta_config#>'{crm,businessLines}' else '[]'::jsonb end) x where o.id=p_org))
   ||case when v_assistant then jsonb_build_object('assistant',jsonb_build_object('name',v_name,'role',v_role,
      'company',(select o.name from public.organizations o where o.id=p_org),
+     -- Teammates are not contacts: «clientes de Cecilia» is about a colleague's portfolio.
+     'team',(select coalesce(jsonb_agg(t.name order by t.name),'[]'::jsonb) from (
+        select pr.name from public.profiles pr where pr.organization_id=p_org and pr.active and pr.id<>p_actor
+        order by pr.name limit 40) t),
      'last_reply_by',case when v_last is null then null when v_last->>'source'='assistant' then 'assistant'
        when v_last ? 'crm_pending' then 'crm' else 'motor' end,
      'engine_waiting',v_waiting)) else '{}'::jsonb end;

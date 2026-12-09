@@ -362,7 +362,7 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
   await db.query('update bot_pending_actions set consumed_at=now()');
   let greeting=await turn(advisor,'hola');
   assert.equal(greeting.context.crm_intent,false);assert.equal(greeting.context.registration_intent,false);
-  assert.deepEqual(greeting.context.assistant,{name:'Advisor',role:'asesor',company:'CRM Test',last_reply_by:null,engine_waiting:false});
+  assert.deepEqual(greeting.context.assistant,{name:'Advisor',role:'asesor',company:'CRM Test',team:[],last_reply_by:null,engine_waiting:false});
   assert.equal((await turn(advisor,'Agéndame una llamada con Flor mañana a las 10')).context.crm_intent,true);
   assert.equal((await turn(advisor,'Ponme una tarea para mañana a las 9: revisar contratos')).context.crm_intent,true);
   assert.equal((await turn(advisor,'Tarea para Luis: llamar al cliente mañana')).context.crm_intent,false);
@@ -387,6 +387,8 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
    ($1,$2,'Marco Valerio','+523312345678','Contáctame Ya','Llamar',now()-interval '1 day',null,now()-interval '4 days'),
    ($1,$3,'Flor Ajena','+525599990000','Zoom Agendado',null,null,null,now()-interval '5 days')`,[stratos,advisor,colleague]);
   const flor=(await db.query("select id from leads where name='Flor Nogueda'")).rows[0].id;
+  // The assistant knows who the teammates are, so their names are not searched as contacts.
+  assert.deepEqual((await turn(advisor,'clientes de Colleague')).context.assistant.team,['Colleague','Manager']);
   await db.query("insert into expediente_items(organization_id,lead_id,asesor_id,titulo,descripcion) values($1,$2,$3,'Nota del asesor','Prefiere zona intermedia')",[stratos,flor,advisor]);
   const lookup=async(profile,lookups)=>(await db.query('select _copilot_assistant_lookup($1,$2,$3) r',[stratos,profile,JSON.stringify(lookups)])).rows[0].r;
   let found=await lookup(advisor,[{name:'contacto',query:'flor'},{name:'contacto',query:'la señora Flor Nogueda'},{name:'contacto',query:'2680'}]);
