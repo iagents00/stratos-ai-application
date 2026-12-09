@@ -248,3 +248,30 @@ test('sample evaluations are rejected for a signed-in person', async () => {
   assert.equal(allowed.status, 200);
   assert.deepEqual(await allowed.json(), { plan: { intent: 'other' } });
 });
+
+test('a turn the interpreter cannot act on goes to the original engine; a question or an action stays', async () => {
+  const empty = { actions: [], clarification: '', zoom_link_requested: false, continues_pending: false };
+  const query = await runTurn({ text: 'Pásame el estatus de Andy en propuesta enviada', context: { crm_intent: true }, crmPlan: empty });
+  assert.ok(query.call('copilot-transcribe'));
+  assert.equal(query.call('fn_copilot_apply_crm_turn'), undefined);
+  const asks = await runTurn({ text: 'Lo de Flor, llamarle', context: { crm_intent: true },
+    crmPlan: { ...empty, clarification: '¿Lo guardo como nota de Flor o como su próxima acción?' } });
+  assert.ok(asks.call('fn_copilot_apply_crm_turn'));
+  assert.equal(asks.call('copilot-transcribe'), undefined);
+});
+
+test('answering what the assistant asked completes that open action, and a new request never borrows a position', async () => {
+  const action = { kind: 'next_action', evidence: 'mañana a las 10:30', discovery: false, pending_position: 1, reference: 'Marco Valerio', phone_suffix: '',
+    current_stage: '', newest: false, stage: '', text: 'Enviar cotización', local_time: '2026-12-09T10:30', timezone: '', in_minutes: 0, before_minutes: 0, before_days: 0 };
+  const model = plan => async () => Response.json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(plan) }] }] });
+  const raw = { actions: [action], clarification: '', zoom_link_requested: false, continues_pending: false };
+  const pending = [{ kind: 'next_action', reference: 'Marco Valerio', text: 'Enviar cotización' }];
+  const answered = await planCrmTurn({ key: 'mock-key', text: 'mañana a las 10:30', context: { pending }, fetcher: model(raw) });
+  assert.equal(answered.continues_pending, true);
+  assert.equal(answered.actions[0].pending_position, 1);
+  const fresh = await planCrmTurn({ key: 'mock-key', text: 'mañana a las 10:30', context: { pending: [] }, fetcher: model({ ...raw, continues_pending: true }) });
+  assert.equal(fresh.continues_pending, false);
+  assert.equal(fresh.actions[0].pending_position, 0);
+  const otherKind = await planCrmTurn({ key: 'mock-key', text: 'mañana a las 10:30', context: { pending: [{ kind: 'move' }] }, fetcher: model(raw) });
+  assert.equal(otherKind.continues_pending, false);
+});
