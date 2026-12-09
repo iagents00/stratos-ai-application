@@ -79,11 +79,16 @@ Deno.serve(async req=>{
      }
     }
     if(!result&&context.crm_intent!==false){
-    if(!key)throw Object.assign(new Error('CRM planner is not configured'),{status:401});
-    const plan=await planCrmTurn({key,text:body.text,context});
+    // Planning writes nothing: if the model provider is down or out of credit,
+    // the original engine answers instead of leaving the person without a reply.
+    let plan:any=null;
+    try{if(key)plan=await planCrmTurn({key,text:body.text,context});}
+    catch(e){console.error('Copilot CRM planner failed',e.status??e.name,e.code??'');}
+    if(plan){
     const saved=await rpc('fn_copilot_apply_crm_turn',{...args,p_plan:plan},serviceToken);
     // This RPC commits the reply and its CRM effects together.
     return reply({...saved,persisted:true,request_id:receipt.id});
+    }
     }
    }
   }

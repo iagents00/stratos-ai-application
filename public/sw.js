@@ -33,7 +33,7 @@
  *   sola en la próxima navegación. Ver `main.jsx` → SERVICE WORKER.
  */
 
-const CACHE_VERSION = 'stratos-v476'; // Manual y descargas con enlaces oficiales a Google Play y App Store.
+const CACHE_VERSION = 'stratos-v477'; // Copilot: si el intérprete no responde, el registro pasa al motor original.
 // const CACHE_VERSION = 'stratos-v424'; // v424: ficha de Google Play (textos + graficos de tienda)
 
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
