@@ -50,6 +50,7 @@ const SUGGESTIONS = [
 // porque ahí está la credencial de Anthropic; el CRM nunca la toca.
 const OCR_COMPROBANTE_URL = "https://personal-n8n.suwsiw.easypanel.host/webhook/nsg-leer-comprobante";
 const REC_MAX_SECS = 300;
+const ACUSE_PUENTE = "Estoy atendiendo tu solicitud. Te confirmaré aquí el resultado.";
 const fmtRecSecs = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 /* Cuándo se dijo un mensaje. Hoy → solo la hora (lo de siempre). Ayer o antes →
@@ -266,7 +267,9 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
     }
     setErrorCarga(false);
     lastReloadRef.current = Date.now();
-    const delServidor = [...(r.messages || [])].reverse();
+    // El acuse del puente («Estoy atendiendo tu solicitud…») no dice nada: la
+    // respuesta real llega en su propio mensaje. Fuera de la conversación.
+    const delServidor = [...(r.messages || [])].reverse().filter(m => (m.content || "").trim() !== ACUSE_PUENTE);
     setMessages(prev => mergeCopilotHistory(prev, delServidor, { merge: opts.merge, preserveEarlier: !followingRef.current }));
     setLoading(false);
   }, [isDemo, followingRef, actorId, orgId]);
@@ -296,12 +299,25 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
        (mismo patrón que useCopilotInbox), con un respaldo por si el realtime se
        cae. Se pausa cuando la pestaña está oculta y cuando acabas de escribir,
        para no pisar lo que estás mandando. */
+    /* Un mensaje que llega justo después de enviar NO se descarta: se espera a que
+       termine la ventana de silencio y entonces se va a buscar. Antes se ignoraba, y
+       una respuesta que el servidor dejaba lista en menos de 4 segundos no aparecía
+       hasta el refresco de respaldo (20 segundos después). Entre más rápido contesta
+       el asistente, más se notaba. */
     let debounceRealtime = null;
     const onMensajeNuevo = () => {
-      if (document.hidden || sendingRef.current || eligiendoTareaRef.current) return;
-      if (Date.now() - lastSendRef.current < 4000) return;
+      if (document.hidden || eligiendoTareaRef.current) return;
       if (debounceRealtime) clearTimeout(debounceRealtime);
-      debounceRealtime = setTimeout(() => reload({ merge: true }), 700);
+      const intentar = () => {
+        if (!mountedRef.current || document.hidden || eligiendoTareaRef.current) return;
+        const falta = 4000 - (Date.now() - lastSendRef.current);
+        if (sendingRef.current || falta > 0) {
+          debounceRealtime = setTimeout(intentar, Math.max(600, falta));
+          return;
+        }
+        reload({ merge: true });
+      };
+      debounceRealtime = setTimeout(intentar, 700);
     };
     const canal = supabase
       .channel(`copilot-hilo-${Date.now()}`)

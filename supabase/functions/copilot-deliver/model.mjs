@@ -17,7 +17,7 @@ export function localNow(now, timezone) {
 }
 
 // Planning has no CRM effects, so every attempt can be repeated safely.
-export async function askModel({ key, format, instructions, input, maxTokens, fetcher = fetch, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+export async function askModel({ key, format, instructions, input, maxTokens, timeout = 16_000, fetcher = fetch, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
   let failure;
   for (const [index, model] of MODELS.entries()) {
     if (index) await wait(400);
@@ -26,7 +26,7 @@ export async function askModel({ key, format, instructions, input, maxTokens, fe
       response = await fetcher('https://api.openai.com/v1/responses', {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(16_000),
+        signal: AbortSignal.timeout(timeout),
         body: JSON.stringify({ model, store: false, temperature: 0, max_output_tokens: maxTokens, instructions, text: { format }, input: JSON.stringify(input) }),
       });
       if (response.status === 401) throw Object.assign(new Error('Model key rejected'), { status: 401, final: true });
