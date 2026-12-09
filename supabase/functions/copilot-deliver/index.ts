@@ -9,6 +9,12 @@ async function rpc(name:string,args:unknown,token:string){
  const r=await fetch(url+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:token==='Bearer '+service?service:anon,Authorization:token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error('rpc_'+r.status);return r.json();
 }
+// The gateway (verify_jwt) already checked the signature. The deployed secret and an operator's
+// service key can be two valid, different JWTs after a rotation, so compare the role, not the string.
+function isServiceRole(auth:string){
+ try{const part=auth.replace(/^Bearer /,'').split('.')[1];return JSON.parse(atob(part.replace(/-/g,'+').replace(/_/g,'/')))?.role==='service_role';}
+ catch{return false;}
+}
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers});
  if(req.method!=='POST')return reply({error:'method_not_allowed'},405);
@@ -18,10 +24,10 @@ Deno.serve(async req=>{
   body=await req.json();
   // Operations can evaluate the interpreter with sample conversations. It reads and writes no data.
   if(body.evaluate){
-   if(token!=='Bearer '+service)return reply({error:'session_required'},403);
+   if(!isServiceRole(token))return reply({error:'session_required'},403);
    const key=Deno.env.get('OPENAI_API_KEY')!,sample={key,text:body.text,context:body.context,now:new Date(body.now)};
    try{return reply({plan:await(body.evaluate==='crm'?planCrmTurn(sample):planRegistrationTurn(sample))});}
-   catch(e){return reply({error:'planner_failed',status:e.status??null},502);}
+   catch(e){return reply({error:'planner_failed',status:e.status??null,code:e.code??null},502);}
   }
   if(!/^[a-f0-9-]{36}$/i.test(body.request_id)||!Object.hasOwn(routes,body.route)||typeof body.text!=='string'||body.text.length>20000)return reply({error:'invalid_request'},400);
   actor=await rpc('copilot_ingress_actor',{p_chat_id:body.chat_id},token);
@@ -89,7 +95,7 @@ Deno.serve(async req=>{
   result=classifyDelivery(response.status,data);
   }
   }
- }catch(e){result=failure(e.status===429?'provider_rate_limit':e.status===401||e.status===403?'provider_auth':e.name==='TimeoutError'?'engine_timeout':e.name==='QueueTimeout'?'engine_queue_timeout':'engine_network',e.planning===true);}
+ }catch(e){result=failure(e.quota===true?'provider_quota':e.status===429?'provider_rate_limit':e.status===401||e.status===403?'provider_auth':e.name==='TimeoutError'?'engine_timeout':e.name==='QueueTimeout'?'engine_queue_timeout':'engine_network',e.planning===true);}
  try{
   const saved=await rpc('fn_copilot_delivery_finish',{p_org:actor.organization_id,p_profile:actor.profile_id,p_id:receipt.id,p_status:result.status,p_response:result.response,p_code:result.code},'Bearer '+service);
   if(saved!==true)throw Error('receipt_state_changed');

@@ -30,14 +30,20 @@ export async function askModel({ key, format, instructions, input, maxTokens, fe
         body: JSON.stringify({ model, store: false, temperature: 0, max_output_tokens: maxTokens, instructions, text: { format }, input: JSON.stringify(input) }),
       });
       if (response.status === 401) throw Object.assign(new Error('Model key rejected'), { status: 401, final: true });
-      if (!response.ok) throw Object.assign(new Error('Model unavailable'), { status: response.status });
+      if (!response.ok) {
+        const detail = await response.json().catch(() => ({}));
+        const code = detail?.error?.code ?? detail?.error?.type ?? null;
+        // An exhausted balance affects every model of the account: trying another one only adds delay.
+        if (code === 'insufficient_quota' || code === 'credit_balance_exhausted') throw Object.assign(new Error('Model quota exhausted'), { status: 429, code, quota: true, final: true, planning: true });
+        throw Object.assign(new Error('Model unavailable'), { status: response.status, code });
+      }
       const data = await response.json();
       const output = (data.output ?? []).flatMap(item => item.content ?? []).find(item => item.type === 'output_text')?.text;
       if (data.status !== 'completed' || !output) throw new Error('Model returned an incomplete response');
       return JSON.parse(output);
     } catch (error) {
       if (error.final) throw error;
-      console.warn('Copilot model attempt failed', model, error.status ?? error.name);
+      console.warn('Copilot model attempt failed', model, error.status ?? error.name, error.code ?? '');
       failure = error;
     }
   }
