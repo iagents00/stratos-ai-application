@@ -57,6 +57,7 @@ VITE_ se publica al navegador. Las demás necesitan clasificación y custodia de
 | APNS_KEY_P8 | [supabase/functions/send-push/canales-nativos.ts](../../supabase/functions/send-push/canales-nativos.ts) |
 | APNS_TEAM_ID | [supabase/functions/send-push/canales-nativos.ts](../../supabase/functions/send-push/canales-nativos.ts) |
 | BREVO_API_KEY | [supabase/functions/form-submit/index.ts](../../supabase/functions/form-submit/index.ts) |
+| COPILOT_BACKGROUND_WAIT_MS | [supabase/functions/copilot-deliver/index.ts](../../supabase/functions/copilot-deliver/index.ts) |
 | DENTAL_HULI_CONFIG | [api/dental-huli.js](../../api/dental-huli.js) |
 | DEV | [src/contexts/ClientOrgGuard.jsx](../../src/contexts/ClientOrgGuard.jsx), [src/lib/push-native.js](../../src/lib/push-native.js) |
 | DUKE_LEAD_ROUTER_POOL_KEY | [supabase/functions/duke-lead-router/index.ts](../../supabase/functions/duke-lead-router/index.ts) |

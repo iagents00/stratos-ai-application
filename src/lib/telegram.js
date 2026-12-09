@@ -606,12 +606,12 @@ async function _sendCopilotMessageInner(rawText, options, scope) {
     // su propio cerebro, no el manual de leads y Zooms.
     if (!options.callback_data && !tenant.customBrain && (wantsManual || wantsCapabilities)) {
       const reply = wantsCapabilities
-        ? "🤖 **Esto es lo que puedo hacer por ti:**\n\n• Registrar clientes y mover su etapa (por nombre o por número: \"tercera etapa\")\n• Buscar una ficha por nombre o teléfono\n• Programar actividades para el equipo dictando varias de una vez — te muestro el plan y tú confirmas o corriges\n• Recordarte cada actividad con botones: 1 hora antes, 10 minutos antes y a la hora\n• Recomendarte propiedades según el presupuesto y la zona de un lead\n• Enviarte el catálogo y los drives por presupuesto o ubicación\n• Consultar la cartera de un asesor (si eres admin)\n• Recordatorios personales (\"recuérdame en 2 horas…\") y avisos de tus Zooms y visitas\n\nTodo por voz o texto — con el micrófono, Enter envía el audio. Aquí está el manual completo con ejemplos:"
-        : "📖 **Manual Oficial del Asistente Stratos IA & Telegram**\n\nConsulta aquí todas las funcionalidades, comandos de voz y texto para sacarle el máximo partido al sistema:";
+        ? "**Esto es lo que puedo hacer por ti:**\n\n• Registrar clientes y mover su etapa (por nombre o por número: \"tercera etapa\")\n• Buscar una ficha por nombre o teléfono\n• Programar actividades para el equipo dictando varias de una vez — te muestro el plan y tú confirmas o corriges\n• Recordarte cada actividad con botones: 1 hora antes, 10 minutos antes y a la hora\n• Recomendarte propiedades según el presupuesto y la zona de un lead\n• Enviarte el catálogo y los drives por presupuesto o ubicación\n• Consultar la cartera de un asesor (si eres admin)\n• Recordatorios personales (\"recuérdame en 2 horas…\") y avisos de tus Zooms y visitas\n\nTodo por voz o texto — con el micrófono, Enter envía el audio. Aquí está el manual completo con ejemplos:"
+        : "**Manual oficial del asistente Stratos**\n\nConsulta aquí todas las funcionalidades, comandos de voz y texto para sacarle el máximo partido al sistema:";
       return {
         reply,
         buttons: [
-          { label: "📖 Abrir Manual Completo", action: "https://app.stratoscapitalgroup.com/manual-asistente-telegram", isUrl: true, primary: true }
+          { label: "Abrir manual completo", action: "https://app.stratoscapitalgroup.com/manual-asistente-telegram", isUrl: true, primary: true }
         ],
         error: null
       };
@@ -668,7 +668,11 @@ async function _sendCopilotMessageInner(rawText, options, scope) {
     // el mensaje sigue su curso normal. Cubre el plan de Zoom y el de próxima acción.
     if (!isMarketing && !tenant.customBrain && !options.callback_data && cleanText) {
       try {
-        const { data: pendingReply } = await supabase.rpc('copilot_handle_pending', { p_text: cleanText });
+        // `copilot_pending_reply` atiende lo mismo que `copilot_handle_pending`, salvo el
+        // puente de las apps instaladas: ese puente contesta «Estoy atendiendo tu
+        // solicitud…» y deja la respuesta real para después. Esta versión entrega el
+        // turno ella misma (más abajo) y recibe la respuesta final con sus botones.
+        const { data: pendingReply } = await supabase.rpc('copilot_pending_reply', { p_text: cleanText });
         if (pendingReply && typeof pendingReply === 'string' && pendingReply.trim()) {
           return { reply: pendingReply, error: null };
         }
@@ -685,8 +689,8 @@ async function _sendCopilotMessageInner(rawText, options, scope) {
           return {
             reply: 'No pude resolver esa consulta. Dime el nombre del contacto o abre su ficha para continuar.',
             buttons: [
-              { label: "👥 Ir a Fichas / Personas", action: "buscar", isUrl: false, primary: true },
-              { label: "📖 Ver Manual Completo", action: "https://app.stratoscapitalgroup.com/manual-asistente-telegram", isUrl: true, primary: false }
+              { label: "Ir a Fichas / Personas", action: "buscar", isUrl: false, primary: true },
+              { label: "Ver manual completo", action: "https://app.stratoscapitalgroup.com/manual-asistente-telegram", isUrl: true, primary: false }
             ]
           };
         }

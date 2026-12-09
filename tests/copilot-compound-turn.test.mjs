@@ -6,7 +6,8 @@ import { runInNewContext } from 'node:vm';
 import { planCrmTurn } from '../supabase/functions/copilot-deliver/crm-turn.mjs';
 import { planRegistrationTurn, registrationArgs } from '../supabase/functions/copilot-deliver/registration-turn.mjs';
 import { MODELS } from '../supabase/functions/copilot-deliver/model.mjs';
-import { routes, classifyDelivery, failure, isRegistrationAcceptance } from '../supabase/functions/copilot-deliver/delivery.mjs';
+import { planAssistantTurn, composeAssistantReply, engineOwnsTurn, repliesToAssistant, cleanReply, assistantContext } from '../supabase/functions/copilot-deliver/assistant-turn.mjs';
+import { routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer } from '../supabase/functions/copilot-deliver/delivery.mjs';
 
 const dictation = 'Me llegó Nicolás barrón o algo así. Es de California y busca second home o unidad de negocio. Quiere viajar al Caribe en marzo o abril. Presupuesto 400 mil dólares, 30% de enganche. Agenda el Zoom el lunes a las 12 de California, tres de la tarde en Cancún. Recuérdame un día antes y una hora antes. Pásalo al siguiente ciclo, guárdame el Discovery. Busca villas de tres recámaras o un departamento cerca de la playa. Hay que mandar la liga de Zoom.';
 const plan = {
@@ -27,7 +28,7 @@ test('voice transcription and typed input reach the same structured CRM path wit
   const actor = { organization_id: '00000000-0000-0000-0000-000000000001', profile_id: 'own-user', chat_id: -1, crm_context_enabled: true };
   const requestId = '30000000-0000-4000-8000-000000000001';
   runInNewContext(stripTypeScriptTypes(source), {
-    routes, classifyDelivery, failure, isRegistrationAcceptance, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
+    routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer, repliesToAssistant, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
     planCrmTurn: (args) => planCrmTurn({ ...args, now: new Date('2026-12-05T17:30:00Z'), fetcher: async (url, options) => {
       assert.equal(url, 'https://api.openai.com/v1/responses');
       const body = JSON.parse(options.body);
@@ -94,7 +95,7 @@ test('a lost write response recovers the authenticated receipt without replaying
   const requestId = '30000000-0000-4000-8000-000000000001';
   const saved = { ok: true, reply: { text: 'Guardé la nota y el recordatorio.' } };
   runInNewContext(stripTypeScriptTypes(source), {
-    routes, classifyDelivery, failure, isRegistrationAcceptance, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
+    routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer, repliesToAssistant, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
     planCrmTurn: async () => plan,
     Deno: { env: { get: k => ({ SB_URL: 'https://db.invalid', SB_ANON_KEY: 'public', SB_SERVICE_ROLE_KEY: 'service', OPENAI_API_KEY: 'mock-key' }[k]) }, serve: h => { handler = h; } },
     fetch: async (url, options) => {
@@ -127,16 +128,27 @@ const emptyPlan = { intent: 'other', new_person: false, name: '', phone: '', ema
   budget_amount: 0, budget_currency: '', no_budget: false, notes: '', next_action: '', time_for: '', local_time: '', timezone: '', in_minutes: 0 };
 const elenaDraft = { name: 'Elena Prueba', payload: { name: 'Elena Prueba', phone: '5500001234', stage: 'RS Contactado' } };
 
-async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers = {} }) {
+async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers = {}, model = [] }) {
   const source = readFileSync('supabase/functions/copilot-deliver/index.ts', 'utf8').replace(/^import .*;\r?\n/gm, '');
   let handler;
   const calls = [];
   const actor = { organization_id: '410570d9-2ce4-46eb-b77b-4a732861e238', profile_id: 'own-user', chat_id: -9001, crm_context_enabled: true };
+  // What the assistant's model was asked, and which interpreters ran.
+  const asked = [], planners = [];
+  const fetcher = async (url, options) => {
+    const body = JSON.parse(options.body);
+    asked.push({ name: body.text.format.name, input: JSON.parse(body.input) });
+    return Response.json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(model.shift()) }] }] });
+  };
+  const quiet = async () => {};
   runInNewContext(stripTypeScriptTypes(source), {
-    routes, classifyDelivery, failure, isRegistrationAcceptance, registrationArgs, Response, AbortSignal, setTimeout, clearTimeout,
+    routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer, repliesToAssistant, registrationArgs, Response, AbortSignal, setTimeout, clearTimeout,
     console: { error() {}, warn() {} },
-    planRegistrationTurn: async () => { if (registrationPlan instanceof Error) throw registrationPlan; return { ...emptyPlan, ...registrationPlan }; },
-    planCrmTurn: async () => { if (crmPlan instanceof Error) throw crmPlan; return crmPlan; },
+    planRegistrationTurn: async () => { planners.push('registro'); if (registrationPlan instanceof Error) throw registrationPlan; return { ...emptyPlan, ...registrationPlan }; },
+    planCrmTurn: async () => { planners.push('crm'); if (crmPlan instanceof Error) throw crmPlan; return crmPlan; },
+    planAssistantTurn: args => planAssistantTurn({ ...args, fetcher, wait: quiet }),
+    composeAssistantReply: args => composeAssistantReply({ ...args, fetcher, wait: quiet }),
+    engineOwnsTurn,
     Deno: { env: { get: k => ({ SB_URL: 'https://db.invalid', SB_ANON_KEY: 'public', SB_SERVICE_ROLE_KEY: 'service', OPENAI_API_KEY: 'mock-key' }[k]) }, serve: h => { handler = h; } },
     fetch: async (url, options) => {
       const method = url.split('/').at(-1);
@@ -147,12 +159,13 @@ async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers
       if (method === 'copilot_delivery_waiting') return Response.json(false);
       if (method === 'fn_copilot_crm_turn_context') return Response.json({ history: [], ...context });
       if (method === 'fn_copilot_delivery_finish') return Response.json(true);
+      if (answers[method] instanceof Response) return answers[method];
       return Response.json(method in answers ? answers[method] : { ok: true, reply: { text: method } });
     },
   });
   const response = await handler({ method: 'POST', headers: new Headers({ Authorization: 'Bearer user' }),
     json: async () => ({ route: 'crm', chat_id: actor.chat_id, request_id: '30000000-0000-4000-8000-000000000003', text }) });
-  return { calls, body: await response.json(), call: name => calls.find(c => c.method === name) };
+  return { calls, asked, planners, body: await response.json(), call: name => calls.find(c => c.method === name) };
 }
 
 test('a follow-up with a date completes the open draft instead of searching for an existing client', async () => {
@@ -274,4 +287,147 @@ test('answering what the assistant asked completes that open action, and a new r
   assert.equal(fresh.actions[0].pending_position, 0);
   const otherKind = await planCrmTurn({ key: 'mock-key', text: 'mañana a las 10:30', context: { pending: [{ kind: 'move' }] }, fetcher: model(raw) });
   assert.equal(otherKind.continues_pending, false);
+});
+
+const person = { name: 'Gerardo Cárdenas', role: 'admin', company: 'Empresa de prueba', last_reply_by: null, engine_waiting: false };
+// A turn no wording gate recognized, in a company with the assistant.
+const unrecognized = { crm_intent: false, registration_intent: false, assistant: person };
+const says = (kind, reply = '', lookups = []) => ({ kind, reply, lookups });
+
+test('a greeting is answered by the assistant: no engine, no CRM write, and one saved reply without decoration', async () => {
+  const turn = await runTurn({ text: 'Hola, buenas tardes', context: unrecognized, model: [says('respuesta', '¡Hola, Gerardo! 👋 **¿En qué te ayudo?**')] });
+  assert.equal(turn.body.reply.text, '¡Hola, Gerardo! ¿En qué te ayudo?');
+  assert.equal(turn.call('copilot-transcribe'), undefined);
+  assert.equal(turn.call('fn_copilot_apply_crm_turn'), undefined);
+  assert.deepEqual(turn.planners, []);
+  const finish = turn.call('fn_copilot_delivery_finish').args;
+  assert.equal(finish.p_status, 'completed');
+  assert.equal(finish.p_response.source, 'assistant');
+  assert.equal(finish.p_response.reply.text, '¡Hola, Gerardo! ¿En qué te ayudo?');
+  // The model knows who it talks to and reads the current message, not the interpreters' working data.
+  assert.equal(turn.asked[0].input.contexto.assistant.name, 'Gerardo Cárdenas');
+  assert.equal(turn.asked[0].input.mensaje_actual, 'Hola, buenas tardes');
+  assert.deepEqual(turn.asked[0].input.ya_intentado, []);
+});
+
+test('a question about the CRM is answered from read-only lookups made inside that person\'s own turn', async () => {
+  const results = [{ consulta: 'contacto', buscado: 'Flor', resultado: { total: 1, coincidencias: [{ nombre: 'Flor Nogueda', etapa: 'RS Contactado' }] } }];
+  const turn = await runTurn({ text: '¿Cómo va Flor?', context: unrecognized, answers: { fn_copilot_assistant_lookup: results },
+    model: [says('consulta', '', [{ name: 'contacto', query: 'Flor' }]), { reply: 'Flor Nogueda está en RS Contactado.' }] });
+  const lookup = turn.call('fn_copilot_assistant_lookup');
+  assert.deepEqual(lookup.args, { p_org: '410570d9-2ce4-46eb-b77b-4a732861e238', p_actor: 'own-user', p_id: '30000000-0000-4000-8000-000000000003', p_lookups: [{ name: 'contacto', query: 'Flor' }] });
+  assert.equal(lookup.token, 'Bearer service');
+  assert.deepEqual(turn.asked[1].input.resultados, results);
+  assert.equal(turn.body.reply.text, 'Flor Nogueda está en RS Contactado.');
+  assert.equal(turn.call('fn_copilot_delivery_finish').args.p_response.source, 'assistant');
+  assert.equal(turn.call('copilot-transcribe'), undefined);
+  assert.equal(turn.call('fn_copilot_apply_crm_turn'), undefined);
+  // If the CRM cannot be read, the original engine answers instead of a guess.
+  const unread = await runTurn({ text: '¿Cómo va Flor?', context: unrecognized, answers: { fn_copilot_assistant_lookup: new Response('', { status: 500 }) },
+    model: [says('consulta', '', [{ name: 'contacto', query: 'Flor' }])] });
+  assert.ok(unread.call('copilot-transcribe'));
+});
+
+test('a request the wording gates missed still reaches its interpreter, and no interpreter is asked twice', async () => {
+  const note = await runTurn({ text: 'A Flor déjale apuntado que quiere casa con alberca', context: unrecognized, crmPlan: plan, model: [says('crm')] });
+  assert.ok(note.call('fn_copilot_apply_crm_turn'));
+  assert.deepEqual(note.planners, ['crm']);
+  const fresh = await runTurn({ text: 'Me escribió una señora, Rosa Elena, su cel es 984 123 4567', context: unrecognized,
+    plan: { intent: 'register', name: 'Rosa Elena', phone: '9841234567' }, model: [says('registro')] });
+  assert.equal(fresh.call('bot_stage_create_lead').args.p_args.name, 'Rosa Elena');
+  assert.equal(fresh.call('bot_stage_create_lead').args.p_args.phone, '9841234567');
+  assert.deepEqual(fresh.planners, ['registro']);
+  // The gate opened and the interpreter found nothing to do: the assistant asks instead of sending it back.
+  const empty = { actions: [], clarification: '', zoom_link_requested: false, continues_pending: false };
+  const vague = await runTurn({ text: 'Lo de siempre con Flor', context: { ...unrecognized, crm_intent: true }, crmPlan: empty,
+    model: [says('crm', '¿Qué hago con Flor: una nota, moverla de etapa o programar algo?')] });
+  assert.deepEqual(vague.planners, ['crm']);
+  assert.deepEqual(vague.asked[0].input.ya_intentado, ['crm']);
+  assert.equal(vague.body.reply.text, '¿Qué hago con Flor: una nota, moverla de etapa o programar algo?');
+  assert.equal(vague.call('copilot-transcribe'), undefined);
+});
+
+test('what belongs to another flow stays with the original engine, and so does every turn when the assistant cannot answer', async () => {
+  const task = await runTurn({ text: 'Encárgale a Luis revisar los contratos mañana', context: unrecognized, model: [says('motor')] });
+  assert.ok(task.call('copilot-transcribe'));
+  assert.equal(task.call('fn_copilot_delivery_finish').args.p_response.source, undefined);
+  // Another flow is waiting for this message: the model is not even asked.
+  const plan = await runTurn({ text: 'Mi plan es llamarle y ofrecerle dos opciones', context: { ...unrecognized, assistant: { ...person, engine_waiting: true } },
+    model: [says('respuesta', 'No me toca contestar')] });
+  assert.ok(plan.call('copilot-transcribe'));
+  assert.equal(plan.asked.length, 0);
+  const question = [{ role: 'user', text: 'Muéstrame opciones para Ana' }, { role: 'ai', text: 'Tengo estas dos. ¿Cuál de estas le mando?' }];
+  const pick = await runTurn({ text: 'la segunda', context: { ...unrecognized, history: question, assistant: { ...person, last_reply_by: 'motor' } }, model: [says('respuesta', 'No me toca')] });
+  assert.ok(pick.call('copilot-transcribe'));
+  assert.equal(pick.asked.length, 0);
+  // The same short answer after the assistant's own question is the assistant's.
+  const own = await runTurn({ text: 'la de Flor', context: { ...unrecognized, history: [{ role: 'ai', text: '¿De qué contacto quieres ver la ficha?' }], assistant: { ...person, last_reply_by: 'assistant' } },
+    answers: { fn_copilot_assistant_lookup: [] }, model: [says('consulta', '', [{ name: 'contacto', query: 'Flor' }]), { reply: 'No encontré a Flor en tu cartera.' }] });
+  assert.equal(own.call('copilot-transcribe'), undefined);
+  assert.equal(own.body.reply.text, 'No encontré a Flor en tu cartera.');
+  // The model is unavailable: the person still gets an answer from the engine.
+  const down = await runTurn({ text: 'Hola', context: unrecognized, model: [] });
+  assert.ok(down.call('copilot-transcribe'));
+  assert.equal(down.asked.length, MODELS.length);
+  // A company without the assistant behaves as before.
+  const off = await runTurn({ text: 'Hola', context: { crm_intent: false, registration_intent: false }, model: [says('respuesta', 'Hola')] });
+  assert.ok(off.call('copilot-transcribe'));
+  assert.equal(off.asked.length, 0);
+});
+
+test('the assistant\'s turn is normalized before anything acts on it', async () => {
+  const model = turn => async () => Response.json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(turn) }] }] });
+  const ask = (turn, tried = []) => planAssistantTurn({ key: 'mock-key', text: 'x', context: { assistant: person }, tried, fetcher: model(turn) });
+  assert.deepEqual(await ask(says('respuesta', '')), says('motor'));
+  assert.deepEqual(await ask(says('consulta', '', [])), says('motor'));
+  assert.deepEqual(await ask(says('consulta', '', [{ name: 'contacto', query: '  Flor  ' }, { name: 'borrar', query: 'todo' }])), says('consulta', '', [{ name: 'contacto', query: 'Flor' }]));
+  assert.deepEqual(await ask(says('registro'), ['registro']), says('motor'));
+  assert.deepEqual(await ask(says('crm', 'x', [{ name: 'agenda', query: '' }])), says('crm'));
+  await assert.rejects(ask({ kind: 'otra', reply: '', lookups: [] }), /Invalid assistant turn/);
+  assert.equal(cleanReply('## Agenda\n- **Flor** ✅ mañana\n* Marco\n\n\n\nListo 😀'), 'Agenda\n• Flor mañana\n• Marco\n\nListo');
+  // Long histories and the draft's working data are trimmed before they reach the model.
+  const trimmed = assistantContext({ assistant: person, history: Array.from({ length: 30 }, (_, i) => ({ role: 'user', text: String(i).repeat(2000) })),
+    registration: { name: 'Elena', payload: { phone: '55' }, summary: 'Elena Prueba' }, business_lines: [{ label: 'Bienes raíces', stages: ['RS Reunión'] }] });
+  assert.equal(trimmed.history.length, 12);
+  assert.equal(trimmed.history[0].text.length, 700);
+  assert.deepEqual(trimmed.registration, { name: 'Elena', summary: 'Elena Prueba' });
+  assert.deepEqual(trimmed.business_lines, ['Bienes raíces']);
+  assert.equal(engineOwnsTurn({ text: 'sí', context: { assistant: { ...person, last_reply_by: 'motor' }, history: [{ role: 'ai', text: 'Entendí 2 acciones. ¿Confirmas?' }] } }), true);
+  assert.equal(engineOwnsTurn({ text: '¿Cuántos contactos tengo en reunión y quiénes son los más recientes de esta semana?', context: { assistant: { ...person, last_reply_by: 'motor' }, history: [{ role: 'ai', text: '¿Confirmas?' }] } }), false);
+  assert.equal(engineOwnsTurn({ text: 'sí', context: { assistant: person, history: [{ role: 'ai', text: '¿Confirmas?' }] } }), false);
+});
+
+test('a short reply answers the assistant\'s own question, never an older registration card', async () => {
+  const asked = [{ role: 'user', text: '¿Cómo va Diana?' }, { role: 'ai', text: 'Diana Prueba está en Seguimiento y su llamada está vencida. ¿Le reprogramo la llamada?' }];
+  const afterQuestion = { ...unrecognized, registration: elenaDraft, history: asked, assistant: { ...person, last_reply_by: 'assistant' } };
+  // «sí» accepts the assistant's proposal: Elena's open card is not confirmed.
+  const yes = await runTurn({ text: 'sí', context: afterQuestion, crmPlan: plan, model: [says('crm')] });
+  assert.equal(yes.call('copilot_confirm_registration'), undefined);
+  assert.equal(yes.call('bot_stage_create_lead'), undefined);
+  assert.ok(yes.call('fn_copilot_apply_crm_turn'));
+  assert.deepEqual(yes.planners, ['crm']);
+  // When the assistant asked about the card itself, the same «sí» does confirm it.
+  const card = await runTurn({ text: 'sí', context: afterQuestion, plan: { intent: 'confirm' }, model: [says('registro')],
+    answers: { copilot_confirm_registration: { ok: true, reply: { text: 'Registré a Elena Prueba.' } } } });
+  assert.equal(card.call('copilot_confirm_registration').args.p_text, 'si');
+  assert.equal(card.body.reply.text, 'Registré a Elena Prueba.');
+  // «no» does not discard the card either.
+  const no = await runTurn({ text: 'no', context: afterQuestion, plan: { intent: 'cancel' }, model: [says('respuesta', 'De acuerdo, la dejo como está.')] });
+  assert.equal(no.call('bot_cancel_latest_pending'), undefined);
+  assert.equal(no.body.reply.text, 'De acuerdo, la dejo como está.');
+  // If the assistant cannot read the answer, no other flow gets to guess what «sí» accepted.
+  const down = await runTurn({ text: 'sí', context: afterQuestion, model: [] });
+  assert.equal(down.call('copilot-transcribe'), undefined);
+  assert.equal(down.call('copilot_confirm_registration'), undefined);
+  assert.match(down.body.reply.text, /Dímelo completo/);
+  // After any other flow's card, «sí» keeps confirming the registration as before.
+  const usual = await runTurn({ text: 'sí', context: { ...unrecognized, registration: elenaDraft, history: [{ role: 'ai', text: 'Voy a registrar a Elena Prueba. ¿Confirmas?' }],
+    assistant: { ...person, last_reply_by: 'motor' } }, answers: { copilot_confirm_registration: { ok: true, reply: { text: 'Registré a Elena Prueba.' } } } });
+  assert.equal(usual.call('copilot_confirm_registration').args.p_text, 'sí');
+  assert.equal(usual.asked.length, 0);
+  // A longer message is a new request, and pending engine work does not capture a short answer to the assistant.
+  assert.equal(repliesToAssistant({ text: 'Registra también a su esposo Carlos con el mismo teléfono', context: afterQuestion }), false);
+  assert.equal(engineOwnsTurn({ text: 'sí', context: { ...afterQuestion, assistant: { ...afterQuestion.assistant, engine_waiting: true } } }), false);
+  for (const reply of ['sí', 'No.', 'ok', 'dale', 'mejor no', 'va', 'sí, por favor']) assert.equal(isBareAnswer(reply), true, reply);
+  for (const reply of ['sí, para mañana a las 10', 'menú', 'no la muevas todavía']) assert.equal(isBareAnswer(reply), false, reply);
 });

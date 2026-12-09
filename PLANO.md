@@ -100,8 +100,8 @@ error no está en el frontend.
 | `copilot_agenda_create_from_text` | `lib/telegram.js` |
 | `copilot_delivery_status` | `lib/copilot-delivery.js` |
 | `copilot_handle_callback` | `lib/telegram.js` |
-| `copilot_handle_pending` | `lib/telegram.js` |
 | `copilot_log_msg_media` | `app/views/Copilot.jsx` |
+| `copilot_pending_reply` | `lib/telegram.js` |
 | `copilot_reminder_reply` | `lib/copilot-reminders.js` |
 | `copilot_reminder_settings` | `app/components/CopilotReminderSettings.jsx` |
 | `copilot_report_problem` | `lib/copilot-delivery.js` |

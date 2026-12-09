@@ -346,5 +346,87 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
    const got=(await db.query('select _copilot_crm_turn_intent($1) crm,_copilot_registration_intent($1) registration',[utterance])).rows[0];
    assert.deepEqual(got,{crm,registration},utterance);
   }
+
+  // Every turn of a CRM-enabled company now has a context, and the assistant reads the CRM without writing.
+  await db.exec(readFileSync('supabase/migrations/335_copilot_understands_natural_requests.sql','utf8'));
+  await db.exec(`create or replace function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
+   create or replace function copilot_handle_pending(p_text text) returns text language sql as $$select 'previous flow'::text$$;
+   create table if not exists front_rpc_registry(nombre text primary key,nota text);
+   create or replace function fn_fmt_cuando_legible(timestamptz,text) returns text language sql stable as $$select to_char($1 at time zone $2,'YYYY-MM-DD HH24:MI')$$;`);
+  await db.exec(readFileSync('supabase/migrations/336_copilot_assistant_front_door.sql','utf8'));
+  const turn=async(profile,text)=>{
+   const id=(await db.query("insert into copilot_deliveries(id,profile_id,organization_id,input_hash,status) values(gen_random_uuid(),$1,$2,md5($3||E'\\n\\ncrm'),'processing') returning id",[profile,stratos,text])).rows[0].id;
+   return {id,context:(await db.query('select fn_copilot_crm_turn_context($1,$2,$3,$4) r',[stratos,profile,id,text])).rows[0].r};
+  };
+  await db.query("update copilot_deliveries set status=case when status='processing' then 'completed' else status end,finished_at=now()-interval '2 hours'");
+  await db.query('update bot_pending_actions set consumed_at=now()');
+  let greeting=await turn(advisor,'hola');
+  assert.equal(greeting.context.crm_intent,false);assert.equal(greeting.context.registration_intent,false);
+  assert.deepEqual(greeting.context.assistant,{name:'Advisor',role:'asesor',company:'CRM Test',last_reply_by:null,engine_waiting:false});
+  assert.equal((await turn(advisor,'Agéndame una llamada con Flor mañana a las 10')).context.crm_intent,true);
+  assert.equal((await turn(advisor,'Ponme una tarea para mañana a las 9: revisar contratos')).context.crm_intent,true);
+  assert.equal((await turn(advisor,'Tarea para Luis: llamar al cliente mañana')).context.crm_intent,false);
+  // Who answered last tells the assistant whether a short reply belongs to another flow.
+  await db.query("update copilot_deliveries set status='completed',finished_at=now(),response=$1 where id=$2",[{ok:true,source:'assistant',reply:{text:'Hola'}},greeting.id]);
+  assert.equal((await turn(advisor,'gracias')).context.assistant.last_reply_by,'assistant');
+  await db.query("update copilot_deliveries set response=$1 where id=$2",[{ok:true,reply:{text:'¿Confirmas?'}},greeting.id]);
+  assert.equal((await turn(advisor,'¿y eso?')).context.assistant.last_reply_by,'motor');
+  await db.query("insert into bot_pending_actions(token,asesor_id,organization_id,telegram_chat_id,action_type,payload,summary,expires_at) values('pick-one',$1,$2,-881,'ficha','{}','Elegir ficha',now()+interval '1 hour')",[advisor,stratos]);
+  assert.equal((await turn(advisor,'la segunda')).context.assistant.engine_waiting,true);
+  await db.query("update bot_pending_actions set consumed_at=now() where token='pick-one'");
+  // A company can switch the assistant off: a turn nothing recognizes has no context again.
+  await db.query("update organizations set meta_config=jsonb_set(meta_config,'{crm,copilotAssistant}','false') where id=$1",[stratos]);
+  assert.equal((await turn(advisor,'buenas tardes')).context,null);
+  await db.query("update organizations set meta_config=meta_config #- '{crm,copilotAssistant}' where id=$1",[stratos]);
+
+  const colleague='20000000-0000-4000-a000-000000000004',manager='20000000-0000-4000-a000-000000000005';
+  await db.query("insert into profiles(id,organization_id,name,role,telegram_chat_id,active) values($1,$3,'Colleague','asesor',-882,true),($2,$3,'Manager','admin',-883,true)",[colleague,manager,stratos]);
+  await db.query(`insert into leads(organization_id,asesor_id,name,phone,stage,next_action,next_action_at,notas,created_at) values
+   ($1,$2,'Flor Nogueda','+525513682680','Zoom Agendado','Enviar tres opciones',now()+interval '1 day','Busca casa de tres recámaras',now()-interval '2 days'),
+   ($1,$2,'Florencia Díaz','+525511112222','Contáctame Ya',null,null,null,now()-interval '3 days'),
+   ($1,$2,'Marco Valerio','+523312345678','Contáctame Ya','Llamar',now()-interval '1 day',null,now()-interval '4 days'),
+   ($1,$3,'Flor Ajena','+525599990000','Zoom Agendado',null,null,null,now()-interval '5 days')`,[stratos,advisor,colleague]);
+  const flor=(await db.query("select id from leads where name='Flor Nogueda'")).rows[0].id;
+  await db.query("insert into expediente_items(organization_id,lead_id,asesor_id,titulo,descripcion) values($1,$2,$3,'Nota del asesor','Prefiere zona intermedia')",[stratos,flor,advisor]);
+  const lookup=async(profile,lookups)=>(await db.query('select _copilot_assistant_lookup($1,$2,$3) r',[stratos,profile,JSON.stringify(lookups)])).rows[0].r;
+  let found=await lookup(advisor,[{name:'contacto',query:'flor'},{name:'contacto',query:'la señora Flor Nogueda'},{name:'contacto',query:'2680'}]);
+  assert.equal(found[0].resultado.total,2);assert.deepEqual(found[0].resultado.coincidencias.map(c=>c.nombre).sort(),['Flor Nogueda','Florencia Díaz']);
+  assert.equal(found[1].resultado.total,1);assert.equal(found[1].resultado.coincidencias[0].etapa,'Zoom Agendado');
+  assert.equal(found[1].resultado.coincidencias[0].proxima_accion,'Enviar tres opciones');
+  assert.equal(found[1].resultado.coincidencias[0].expediente[0].texto,'Prefiere zona intermedia');
+  assert.equal(found[2].resultado.coincidencias[0].nombre,'Flor Nogueda');
+  // Namesakes are told apart by the end of the phone or by the stage, never by those alone.
+  found=await lookup(advisor,[{name:'contacto',query:'Flor 2680'},{name:'contacto',query:'Flor contáctame'},{name:'contacto',query:'zoom agendado'}]);
+  assert.deepEqual(found[0].resultado.coincidencias.map(c=>c.nombre),['Flor Nogueda']);
+  assert.deepEqual(found[1].resultado.coincidencias.map(c=>c.nombre),['Florencia Díaz']);
+  assert.equal(found[2].resultado.total,0);
+  // Each person sees their own portfolio; a manager sees the company's.
+  assert.equal((await lookup(advisor,[{name:'contacto',query:'Flor Ajena'}]))[0].resultado.total,0);
+  assert.equal((await lookup(manager,[{name:'contacto',query:'flor'}]))[0].resultado.total,3);
+  found=await lookup(advisor,[{name:'agenda',query:'hoy'},{name:'pipeline',query:''},{name:'etapa',query:'zoom agendado'}]);
+  assert.equal(found[0].resultado.vencidas_total,1);assert.equal(found[0].resultado.vencidas[0].contacto,'Marco Valerio');
+  assert.equal(found[0].resultado.manana[0].contacto,'Flor Nogueda');assert.equal(found[0].resultado.alcance,'tus contactos');
+  const inZoom=(await db.query("select count(*)::int n from leads where organization_id=$1 and asesor_id=$2 and deleted_at is null and stage='Zoom Agendado'",[stratos,advisor])).rows[0].n;
+  assert.equal(found[1].resultado.etapas.find(e=>e.etapa==='Zoom Agendado').contactos,inZoom);
+  assert.equal(found[1].resultado.etapas.find(e=>e.etapa==='Contáctame Ya').contactos>=2,true);
+  assert.equal(found[2].resultado[0].total,inZoom);assert.equal(found[2].resultado[0].contactos.some(c=>c.contacto==='Flor Nogueda'),true);
+  assert.equal(found[2].resultado[0].contactos.some(c=>c.contacto==='Flor Ajena'),false);
+  found=await lookup(advisor,[{name:'etapa',query:'no existe'},{name:'recientes',query:''},{name:'borrar',query:'todo'}]);
+  assert.match(found[0].resultado.error,/No hay una etapa/);
+  assert.equal(found[1].resultado.contactos.some(c=>c.contacto==='Flor Nogueda'),true);assert.equal(found[1].resultado.contactos.some(c=>c.contacto==='Flor Ajena'),false);
+  assert.equal(found[2].resultado.error,'Consulta desconocida');
+  // Inside a turn the lookups need that person's open receipt, and nothing was written by any of them.
+  const open=await turn(advisor,'¿cómo va Flor?');
+  assert.equal((await db.query('select fn_copilot_assistant_lookup($1,$2,$3,$4) r',[stratos,advisor,open.id,JSON.stringify([{name:'recientes',query:''}])])).rows[0].r.length,1);
+  await assert.rejects(db.query('select fn_copilot_assistant_lookup($1,$2,$3,$4)',[stratos,colleague,open.id,'[]']),/outside this receipt/);
+  await assert.rejects(db.query('select _copilot_assistant_lookup($1,$2,$3)',[org,advisor,'[]']),/outside this organization/);
+  assert.equal((await db.query('select count(*)::int n from bot_pending_actions where consumed_at is null')).rows[0].n,0);
+  // The app's shortcut no longer turns a CRM request into a loose reminder, and current apps skip the bridge.
+  await db.query("select set_config('test.uid',$1,false)",[advisor]);
+  assert.equal((await db.query('select copilot_agenda_create_from_text($1) r',['Agéndame una llamada con Flor mañana a las 10'])).rows[0].r,null);
+  assert.equal((await db.query("select copilot_pending_reply('hola') r")).rows[0].r,null);
+  await db.query("update organizations set meta_config=meta_config #- '{crm,authenticatedCopilotBridge}' where id=$1",[stratos]);
+  assert.equal((await db.query("select copilot_pending_reply('hola') r")).rows[0].r,'previous flow');
+  assert.equal((await db.query("select count(*)::int n from front_rpc_registry where nombre='copilot_pending_reply'")).rows[0].n,1);
  } finally { await db.close(); }
 });

@@ -1,10 +1,13 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
-import {routes,classifyDelivery,failure,isRegistrationAcceptance} from './delivery.mjs';
+import {routes,classifyDelivery,failure,isRegistrationAcceptance,isBareAnswer} from './delivery.mjs';
 import {planCrmTurn} from './crm-turn.mjs';
 import {planRegistrationTurn,registrationArgs} from './registration-turn.mjs';
+import {planAssistantTurn,composeAssistantReply,engineOwnsTurn,repliesToAssistant} from './assistant-turn.mjs';
 const url=Deno.env.get('SB_URL')??Deno.env.get('SUPABASE_URL')!,anon=Deno.env.get('SB_ANON_KEY')??Deno.env.get('SUPABASE_ANON_KEY')!,service=Deno.env.get('SB_SERVICE_ROLE_KEY')??Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Content-Type':'application/json','Cache-Control':'no-store'};
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
+// The installed client's request waits at most 6.5 seconds in total for this function.
+const BACKGROUND_WAIT_MS=Number(Deno.env.get('COPILOT_BACKGROUND_WAIT_MS'))||3200;
 async function rpc(name:string,args:unknown,token:string){
  const r=await fetch(url+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:token==='Bearer '+service?service:anon,Authorization:token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error('rpc_'+r.status);return r.json();
@@ -26,7 +29,17 @@ Deno.serve(async req=>{
   if(body.evaluate){
    if(!isServiceRole(token))return reply({error:'session_required'},403);
    const key=Deno.env.get('OPENAI_API_KEY')!,sample={key,text:body.text,context:body.context,now:new Date(body.now)};
-   try{return reply({plan:await(body.evaluate==='crm'?planCrmTurn(sample):planRegistrationTurn(sample))});}
+   try{
+    if(body.evaluate==='assistant'){
+     if(engineOwnsTurn(sample))return reply({turn:{kind:'motor',reply:'',lookups:[]},engine:true});
+     const turn=await planAssistantTurn({...sample,tried:Array.isArray(body.tried)?body.tried:[]});
+     if(turn.kind!=='consulta'||!body.actor)return reply({turn});
+     // Operators can read the QA company's CRM to check an answer end to end. Nothing is written.
+     const results=await rpc('_copilot_assistant_lookup',{p_org:body.actor.organization_id,p_actor:body.actor.profile_id,p_lookups:turn.lookups},'Bearer '+service);
+     return reply({turn,results,reply:await composeAssistantReply({...sample,results})});
+    }
+    return reply({plan:await(body.evaluate==='crm'?planCrmTurn(sample):planRegistrationTurn(sample))});
+   }
    catch(e){return reply({error:'planner_failed',status:e.status??null,code:e.code??null},502);}
   }
   if(!/^[a-f0-9-]{36}$/i.test(body.request_id)||!Object.hasOwn(routes,body.route)||typeof body.text!=='string'||body.text.length>20000)return reply({error:'invalid_request'},400);
@@ -49,7 +62,13 @@ Deno.serve(async req=>{
     await new Promise(resolve=>setTimeout(resolve,1000));
    }
   }
-  const confirmation=body.route==='crm'&&!body.callback_data&&isRegistrationAcceptance(body.text)
+  const args={p_org:actor.organization_id,p_actor:actor.profile_id,p_id:receipt.id,p_text:body.text};
+  const serviceToken='Bearer '+service;
+  const context=crmTurn?await rpc('fn_copilot_crm_turn_context',args,serviceToken):null;
+  // A short reply right after the assistant's own question answers that question. It is not
+  // the acceptance of an older registration card.
+  const answersAssistant=!!context&&repliesToAssistant({text:body.text,context});
+  const confirmation=body.route==='crm'&&!body.callback_data&&!answersAssistant&&isRegistrationAcceptance(body.text)
    ? await rpc('copilot_confirm_registration',{p_text:body.text},token) : null;
   if(confirmation){
    // A missing business/name is a real conversational answer, not an engine
@@ -58,38 +77,62 @@ Deno.serve(async req=>{
     ? {status:'completed',response:confirmation,code:null} : classifyDelivery(200,confirmation);
   }else{
   if(crmTurn){
-   const args={p_org:actor.organization_id,p_actor:actor.profile_id,p_id:receipt.id,p_text:body.text};
-   const serviceToken='Bearer '+service;
-   const context=await rpc('fn_copilot_crm_turn_context',args,serviceToken);
    if(context){
     const key=Deno.env.get('OPENAI_API_KEY');
     const serve=(answer:any)=>answer?.reply?.text?{status:'completed',response:answer,code:null}:classifyDelivery(200,answer);
-    if(context.registration||context.registration_intent){
-     // Interpreting writes nothing. If it is unavailable, the original engine still answers.
+    // The interpreters keep the context they were tuned with; the assistant's own data stays apart.
+    const {assistant,...plannerContext}=context;
+    const tried:string[]=[];
+    // Interpreting writes nothing. If it is unavailable, the original engine still answers.
+    const register=async()=>{
+     tried.push('registro');
      let plan:any=null;
-     try{if(key)plan=await planRegistrationTurn({key,text:body.text,context});}
+     try{if(key)plan=await planRegistrationTurn({key,text:body.text,context:plannerContext});}
      catch(e){console.error('Copilot registration planner failed',e.status??e.name);}
      if(plan?.intent==='confirm'){
       const accepted=await rpc('copilot_confirm_registration',{p_text:'si'},token);
-      if(accepted)result=serve(accepted);
-     }else if(plan?.intent==='cancel'){
-      result=serve(await rpc('bot_cancel_latest_pending',{p_telegram_chat_id:actor.chat_id},serviceToken));
-     }else if(plan?.intent==='register'){
-      result=serve(await rpc('bot_stage_create_lead',{p_telegram_chat_id:actor.chat_id,p_args:registrationArgs({plan,text:body.text,context})},serviceToken));
+      return accepted?serve(accepted):null;
      }
-    }
-    if(!result&&context.crm_intent!==false){
+     if(plan?.intent==='cancel')return serve(await rpc('bot_cancel_latest_pending',{p_telegram_chat_id:actor.chat_id},serviceToken));
+     if(plan?.intent==='register')return serve(await rpc('bot_stage_create_lead',{p_telegram_chat_id:actor.chat_id,p_args:registrationArgs({plan,text:body.text,context:plannerContext})},serviceToken));
+     return null;
+    };
     // Planning writes nothing: if the model provider is down or out of credit,
     // the original engine answers instead of leaving the person without a reply.
-    let plan:any=null;
-    try{if(key)plan=await planCrmTurn({key,text:body.text,context});}
-    catch(e){console.error('Copilot CRM planner failed',e.status??e.name,e.code??'');}
-    // A plan with nothing to do and nothing to ask is not an answer: the original engine replies instead.
-    if(plan&&(plan.actions.length>0||plan.clarification.trim()||plan.zoom_link_requested)){
-    const saved=await rpc('fn_copilot_apply_crm_turn',{...args,p_plan:plan},serviceToken);
-    // This RPC commits the reply and its CRM effects together.
-    return reply({...saved,persisted:true,request_id:receipt.id});
+    const write=async()=>{
+     tried.push('crm');
+     let plan:any=null;
+     try{if(key)plan=await planCrmTurn({key,text:body.text,context:plannerContext});}
+     catch(e){console.error('Copilot CRM planner failed',e.status??e.name,e.code??'');}
+     // A plan with nothing to do and nothing to ask is not an answer.
+     if(!plan||!(plan.actions.length>0||plan.clarification.trim()||plan.zoom_link_requested))return null;
+     // This RPC commits the reply and its CRM effects together.
+     const saved=await rpc('fn_copilot_apply_crm_turn',{...args,p_plan:plan},serviceToken);
+     return reply({...saved,persisted:true,request_id:receipt.id});
+    };
+    if(!answersAssistant&&(context.registration||context.registration_intent))result=await register();
+    if(!result&&context.crm_intent!==false){
+     const written=await write();
+     if(written)return written;
     }
+    // Nothing matched by its wording: the assistant reads the turn and decides. Its answers write nothing.
+    if(!result&&assistant&&key&&!engineOwnsTurn({text:body.text,context})){
+     const answered=(text:string)=>({status:'completed',response:{ok:true,source:'assistant',reply:{text,inline_keyboard:[]}},code:null});
+     let turn:any=null;
+     try{turn=await planAssistantTurn({key,text:body.text,context,tried});}
+     catch(e){console.error('Copilot assistant failed',e.status??e.name,e.code??'');}
+     if(turn?.kind==='registro')result=await register();
+     else if(turn?.kind==='crm'){
+      const written=await write();
+      if(written)return written;
+     }else if(turn?.kind==='consulta'){
+      try{
+       const results=await rpc('fn_copilot_assistant_lookup',{p_org:actor.organization_id,p_actor:actor.profile_id,p_id:receipt.id,p_lookups:turn.lookups},serviceToken);
+       result=answered(await composeAssistantReply({key,text:body.text,context,results}));
+      }catch(e){console.error('Copilot assistant lookup failed',e.status??e.name,e.message??'');}
+     }else if(turn?.kind==='respuesta')result=answered(turn.reply);
+     // The original engine would read a bare «sí» as the acceptance of whatever it has open.
+     if(!result&&answersAssistant&&isBareAnswer(body.text))result=answered('No alcancé a entender a qué te refieres. Dímelo completo, por ejemplo: «reprograma la llamada de Diana para mañana a las 10».');
     }
    }
   }
@@ -123,14 +166,12 @@ Deno.serve(async req=>{
  // The same receipt and history writer deliver the final reply afterwards.
  if(body.background===true){
   const work=complete();
-  // A short confirmation normally completes quickly. Return its real result
-  // to installed clients instead of replacing it with another acceptance.
-  if(body.route==='crm'&&!body.callback_data&&isRegistrationAcceptance(body.text)){
-   let timer:ReturnType<typeof setTimeout>;
-   const ready=await Promise.race([work,new Promise<null>(resolve=>{timer=setTimeout(()=>resolve(null),1200);})]);
-   clearTimeout(timer!);
-   if(ready)return ready;
-  }
+  // Most turns finish within a few seconds. Installed clients then receive the
+  // real answer instead of an acknowledgement followed by a second message.
+  let timer:ReturnType<typeof setTimeout>;
+  const ready=await Promise.race([work,new Promise<null>(resolve=>{timer=setTimeout(()=>resolve(null),BACKGROUND_WAIT_MS);})]);
+  clearTimeout(timer!);
+  if(ready)return ready;
   EdgeRuntime.waitUntil(work);
   return reply({ok:true,pending:true,request_id:receipt.id,reply:{text:'Estoy atendiendo tu solicitud. Te confirmaré aquí el resultado.',inline_keyboard:[]}},202);
  }
