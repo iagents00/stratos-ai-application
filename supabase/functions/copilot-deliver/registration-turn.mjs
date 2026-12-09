@@ -105,8 +105,8 @@ function appointmentStageFor({ plan, context, draft }) {
   return pool.length === 1 ? pool[0] : '';
 }
 
-export async function planRegistrationTurn({ key, text, context, fetcher, now = new Date(), wait }) {
-  const plan = await askModel({ key, format, instructions: registrationInstructions, maxTokens: 3000, fetcher, wait,
+export async function planRegistrationTurn({ key, text, context, fetcher, now = new Date(), wait, models }) {
+  const plan = await askModel({ key, format, instructions: registrationInstructions, maxTokens: 3000, fetcher, wait, models,
     input: { ...localNow(now, context.timezone), contexto: context, mensaje_actual: text } });
   if (!fields.intent.enum.includes(plan.intent) || typeof plan.name !== 'string' || typeof plan.phone !== 'string') throw new Error('Invalid registration plan');
   // Without an open draft there is nothing to accept or discard.

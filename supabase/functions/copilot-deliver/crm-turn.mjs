@@ -48,8 +48,8 @@ export const crmTurnInstructions = `Desglosa el MENSAJE ACTUAL del asesor de Str
 - Si no queda claro si el usuario quiere una nota en el expediente, la próxima acción del cliente o un recordatorio para sí mismo, no adivines: no emitas esa acción y pregunta en clarification con las opciones concretas («¿Lo guardo como nota de Flor o como su próxima acción?»). Una próxima acción, un recordatorio o una cita sin día u hora se emite con la fecha vacía: el sistema pregunta la fecha.
 - El sistema devuelve lo que realmente guardó. Si agendan el Zoom sin mencionar una etapa, emite move a «Zoom Agendado». Si además pide enviar la liga de un Zoom de este turno, marca zoom_link_requested=true. No prometas haber enviado la liga o información fuera del CRM. Usa clarification únicamente para preguntas concretas para completar una parte del pedido. Campos de texto que no aplican van vacíos, enteros no usados van en 0, newest y discovery por defecto son false.`;
 
-export async function planCrmTurn({ key, text, context, fetcher, now = new Date(), wait }) {
-  const plan = await askModel({ key, format, instructions: crmTurnInstructions, maxTokens: 4500, fetcher, wait,
+export async function planCrmTurn({ key, text, context, fetcher, now = new Date(), wait, models }) {
+  const plan = await askModel({ key, format, instructions: crmTurnInstructions, maxTokens: 4500, fetcher, wait, models,
     input: { ...localNow(now, context.timezone), contexto: context, mensaje_actual: text } });
   if (!Array.isArray(plan.actions) || plan.actions.length > 10 || typeof plan.clarification !== 'string' || typeof plan.zoom_link_requested !== 'boolean' ||
       typeof plan.continues_pending !== 'boolean') {

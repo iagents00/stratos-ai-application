@@ -28,7 +28,9 @@ Deno.serve(async req=>{
   // Operations can evaluate the interpreter with sample conversations. It reads and writes no data.
   if(body.evaluate){
    if(!isServiceRole(token))return reply({error:'session_required'},403);
-   const key=Deno.env.get('OPENAI_API_KEY')!,sample={key,text:body.text,context:body.context,now:new Date(body.now)};
+   // Operators can compare candidate models («gpt-6-luna:low») on the same samples before switching.
+   const models=Array.isArray(body.models)&&body.models.length>0&&body.models.length<=3&&body.models.every((m:unknown)=>typeof m==='string'&&/^[a-z0-9.\-]+(:[a-z]+)?$/.test(m))?body.models:undefined;
+   const key=Deno.env.get('OPENAI_API_KEY')!,sample={key,text:body.text,context:body.context,now:new Date(body.now),models};
    try{
     if(body.evaluate==='assistant'){
      if(engineOwnsTurn(sample))return reply({turn:{kind:'motor',reply:'',lookups:[]},engine:true});

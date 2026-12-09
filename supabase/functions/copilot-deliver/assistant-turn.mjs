@@ -134,8 +134,8 @@ export function engineOwnsTurn({ text, context }) {
   return asked && words(text).length <= 8 && String(text).trim().length <= 80;
 }
 
-export async function planAssistantTurn({ key, text, context, tried = [], fetcher, now = new Date(), wait }) {
-  const turn = await askModel({ key, format: turnFormat, instructions: assistantInstructions, maxTokens: 700, timeout: 9000, fetcher, wait,
+export async function planAssistantTurn({ key, text, context, tried = [], fetcher, now = new Date(), wait, models }) {
+  const turn = await askModel({ key, format: turnFormat, instructions: assistantInstructions, maxTokens: 700, timeout: 9000, fetcher, wait, models,
     input: { ...localNow(now, context.timezone), contexto: assistantContext(context), ya_intentado: tried, mensaje_actual: text } });
   if (!KINDS.includes(turn.kind) || typeof turn.reply !== 'string' || !Array.isArray(turn.lookups)) throw new Error('Invalid assistant turn');
   const lookups = turn.lookups.filter(lookup => LOOKUPS.includes(lookup?.name) && typeof lookup.query === 'string')
@@ -149,8 +149,8 @@ export async function planAssistantTurn({ key, text, context, tried = [], fetche
   return { kind, reply: kind === 'respuesta' ? reply : '', lookups: kind === 'consulta' ? lookups : [] };
 }
 
-export async function composeAssistantReply({ key, text, context, results, fetcher, now = new Date(), wait }) {
-  const answer = await askModel({ key, format: answerFormat, instructions: answerInstructions, maxTokens: 900, timeout: 9000, fetcher, wait,
+export async function composeAssistantReply({ key, text, context, results, fetcher, now = new Date(), wait, models }) {
+  const answer = await askModel({ key, format: answerFormat, instructions: answerInstructions, maxTokens: 900, timeout: 9000, fetcher, wait, models,
     input: { ...localNow(now, context.timezone), contexto: assistantContext(context), resultados: results, mensaje_actual: text } });
   const reply = cleanReply(answer?.reply);
   if (!reply) throw new Error('Empty assistant answer');
