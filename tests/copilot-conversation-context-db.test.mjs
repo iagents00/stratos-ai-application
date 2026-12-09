@@ -271,5 +271,79 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
    assert.equal(r?.toISOString()??null,expected,JSON.stringify(when));
   }
   assert.equal((await db.query("select _copilot_crm_followup('12 p.m.') result")).rows[0].result,true);
+
+  // 334: an open draft only receives its own details, and notices follow their appointment.
+  // PGlite has no production date parser; this stub only recognizes the replies used here.
+  await db.exec(`create function fn_due_ventas(uuid,text,text) returns timestamptz language sql stable as $$select case when $2 ilike '%3pm%' then '2040-12-20T20:00:00Z'::timestamptz end$$;`);
+  const contextOf=async text=>{
+   const id=(await db.query("insert into copilot_deliveries(id,profile_id,organization_id,input_hash) values(gen_random_uuid(),$1,$2,md5($3||E'\\n\\ncrm')) returning id",[advisor,stratos,text])).rows[0].id;
+   const result=(await db.query('select fn_copilot_crm_turn_context($1,$2,$3,$4) result',[stratos,advisor,id,text])).rows[0].result;
+   await db.query('delete from copilot_deliveries where id=$1',[id]);
+   return result;
+  };
+  await db.query("update copilot_deliveries set response='{}'::jsonb where profile_id=$1",[advisor]);
+  const links=readFileSync('supabase/migrations/334_copilot_drafts_and_linked_appointments.sql','utf8');
+  await db.exec(links); await db.exec(links);
+  for(const other of ['Mueve a Nicolás a Zoom Agendado mañana a las 3pm','A Nicolás pásalo a Segundo Intento','Pasa a Nicolás a Segundo Intento y guarda el Discovery de Flor Nogueda: quiere playa']) {
+   const c=await contextOf(other); assert.ok(c,other); assert.equal(c.registration??null,null,other);
+  }
+  assert.equal(await contextOf('Próxima acción para Nicolás es llamarle mañana 3pm'),null);
+  const dated=await contextOf('mañana 3pm');
+  assert.equal(dated.registration.name,'Flor Nogueda'); assert.equal(dated.registration.next_action_at,'2040-12-20T20:00:00Z');
+  const own=await contextOf('Guarda el Discovery de Flor: busca casa en la playa');
+  assert.equal(own.registration.name,'Flor Nogueda'); assert.equal(own.registration.next_action_at,undefined);
+
+  const unconfirmed=await apply('Pasa a Nicolás a Segundo Intento y guarda el Discovery de Flor Nogueda: quiere playa',[
+   {kind:'note',reference:'Flor Nogueda',text:'Quiere playa.',evidence:'guarda el Discovery de Flor Nogueda'}]);
+  assert.match(unconfirmed.result.reply.text,/alta de «Flor Nogueda» sigue sin confirmar/);
+  await db.query("update bot_pending_actions set consumed_at=now() where token='flor-draft'");
+
+  // Stage names come from each company; questions, negations and bulk moves stay out.
+  for(const [utterance,expected] of [['Pasa a Samara a RS Contactado',true],['Reagenda la visita de Samara al martes a las 3',true],
+   ['¿Cuántos hay en RS Contactado?',false],['No muevas a Samara a RS Contactado',false],['Pasa 30 clientes a RS Contactado',false]])
+   assert.equal((await db.query('select _copilot_crm_turn_intent($1::uuid,$2) result',[org,utterance])).rows[0].result,expected,utterance);
+
+  const zoomLead=await addContact('Mariana Solís','5555501111');
+  const open=async()=>(await db.query("select r.scheduled_at from proactive_reminders r join copilot_appointment_notices n on r.payload->>'action_id'=n.action_id::text where n.lead_id=$1 and n.closed_at is null and r.status='pending' order by 1",[zoomLead])).rows.map(x=>x.scheduled_at.toISOString());
+  const slot=t=>({reference:'Mariana',local_time:t,timezone:'America/Los_Angeles'});
+  await apply('Agenda el Zoom con Mariana y recuérdame un día y una hora antes',[
+   {kind:'move',...slot('2040-12-10T12:00'),stage:'Zoom Agendado',evidence:'Agenda el Zoom con Mariana'},
+   {kind:'reminder',...slot('2040-12-10T12:00'),before_days:1,text:'Zoom con Mariana',evidence:'recuérdame un día y una hora antes'},
+   {kind:'reminder',...slot('2040-12-10T12:00'),before_minutes:60,text:'Zoom con Mariana',evidence:'recuérdame un día y una hora antes'}]);
+  assert.deepEqual(await open(),['2040-12-09T20:00:00.000Z','2040-12-10T19:00:00.000Z']);
+  const moved=await apply('Reagenda el Zoom de Mariana y recuérdame una hora antes',[
+   {kind:'move',...slot('2040-12-12T15:00'),stage:'Zoom Agendado',evidence:'Reagenda el Zoom de Mariana'},
+   {kind:'reminder',...slot('2040-12-12T15:00'),before_minutes:60,text:'Zoom con Mariana',evidence:'recuérdame una hora antes'}]);
+  assert.match(moved.result.reply.text,/avisos de la cita a su nuevo horario/,JSON.stringify(moved.result));
+  assert.deepEqual(await open(),['2040-12-11T23:00:00.000Z','2040-12-12T22:00:00.000Z']);
+  // The CRM screen only writes next_action_at. Returning to a previous time reuses its notice.
+  for(const [at,expected] of [['2040-12-14T20:00:00Z',['2040-12-13T20:00:00.000Z','2040-12-14T19:00:00.000Z']],['2040-12-12T23:00:00Z',['2040-12-11T23:00:00.000Z','2040-12-12T22:00:00.000Z']]]) {
+   await db.query('update leads set next_action_at=$2 where id=$1',[zoomLead,at]); assert.deepEqual(await open(),expected);
+  }
+  // A notice can be requested later without repeating the appointment time.
+  const later=await apply('Recuérdame 30 minutos antes del Zoom de Mariana',[{kind:'reminder',reference:'Mariana',local_time:'',timezone:'',before_minutes:30,text:'Zoom con Mariana',evidence:'Recuérdame 30 minutos antes'}]);
+  assert.equal(later.result.ok,true,JSON.stringify(later.result)); assert.equal((await open()).at(-1),'2040-12-12T22:30:00.000Z');
+  // A call does not replace the appointment on the contact.
+  const call2=await apply('Anota en las notas llamar a Mariana',[{kind:'next_action',...slot('2040-12-05T10:00'),text:'Llamar para confirmar',evidence:'llamar a Mariana'}]);
+  assert.match(call2.result.reply.text,/Quedó en tu agenda/,JSON.stringify(call2.result));
+  assert.equal((await db.query('select next_action_at from leads where id=$1',[zoomLead])).rows[0].next_action_at.toISOString(),'2040-12-12T23:00:00.000Z');
+  // Leaving the appointment stage cancels only the linked notices.
+  await db.query("update leads set stage='Segundo Intento' where id=$1",[zoomLead]);
+  assert.deepEqual(await open(),[]);
+  assert.equal((await db.query("select count(*)::int n from team_actions where text ilike '%Llamar para confirmar%' and not coalesce(done,false)")).rows[0].n,1);
+
+  // Two follow-ups in one dictation are both kept, with the earliest one on the contact.
+  const twice=await addContact('Ernesto Vidal','5555502222');
+  const both=await apply('Pasa a Ernesto a Contáctame Ya, llámale el lunes y mándale el brochure el jueves',[
+   {kind:'next_action',reference:'Ernesto',local_time:'2040-12-06T10:00',timezone:'America/Cancun',text:'Mandar brochure',evidence:'mándale el brochure el jueves'},
+   {kind:'next_action',reference:'Ernesto',local_time:'2040-12-03T10:00',timezone:'America/Cancun',text:'Llamar',evidence:'llámale el lunes'}]);
+  assert.equal(both.result.ok,true,JSON.stringify(both.result));
+  assert.equal((await db.query('select next_action from leads where id=$1',[twice])).rows[0].next_action,'Llamar');
+  assert.equal((await db.query("select count(*)::int n from team_actions where text ilike '%Mandar brochure%Ernesto Vidal%'")).rows[0].n,1);
+
+  // Ambiguous names list only this advisor's contacts.
+  await addContact('Diana Ajena','5555507777',actor);
+  const pick=await apply('Pasa a Diana a Segundo Intento',[{kind:'move',reference:'Diana',stage:'Segundo Intento',evidence:'Pasa a Diana a Segundo Intento'}]);
+  assert.match(pick.result.reply.text,/Diana Primera · 9876/); assert.match(pick.result.reply.text,/Diana Segunda · 4637/); assert.doesNotMatch(pick.result.reply.text,/Ajena|7777/);
  } finally { await db.close(); }
 });

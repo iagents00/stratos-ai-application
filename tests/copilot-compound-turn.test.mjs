@@ -133,10 +133,11 @@ test('an open registration continues on its draft instead of searching for an ex
       if (method === 'copilot_ingress_actor') return Response.json(actor);
       if (method === 'copilot_delivery_begin') return Response.json({ run: true, id: args.p_id });
       if (method === 'copilot_delivery_waiting') return Response.json(false);
-      if (method === 'fn_copilot_crm_turn_context') return Response.json({ registration: { name: 'Flor Nogueda', payload: { _ready: false } } });
+      if (method === 'fn_copilot_crm_turn_context') return Response.json({ registration: { name: 'Flor Nogueda', payload: { _ready: false }, next_action_at: '2040-12-20T20:00:00Z' } });
       if (method === 'bot_stage_create_lead_pre_tarjeta') {
         assert.equal(args.p_telegram_chat_id, actor.chat_id);
         assert.equal(args.p_args.name, 'Flor Nogueda');
+        assert.equal(args.p_args.next_action_at, '2040-12-20T20:00:00Z');
         assert.equal(args.p_args.next_action, 'buscar las propiedades y presentarlas en un lapso o mayor de una semana');
         return Response.json({ ok: true, reply: { text: 'Anoté la próxima acción para Flor Nogueda. ¿Para qué fecha y hora la agendo?' } });
       }
