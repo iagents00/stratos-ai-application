@@ -84,7 +84,8 @@ Deno.serve(async req=>{
     let plan:any=null;
     try{if(key)plan=await planCrmTurn({key,text:body.text,context});}
     catch(e){console.error('Copilot CRM planner failed',e.status??e.name,e.code??'');}
-    if(plan){
+    // A plan with nothing to do and nothing to ask is not an answer: the original engine replies instead.
+    if(plan&&(plan.actions.length>0||plan.clarification.trim()||plan.zoom_link_requested)){
     const saved=await rpc('fn_copilot_apply_crm_turn',{...args,p_plan:plan},serviceToken);
     // This RPC commits the reply and its CRM effects together.
     return reply({...saved,persisted:true,request_id:receipt.id});
