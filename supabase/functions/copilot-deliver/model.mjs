@@ -1,6 +1,8 @@
 // The first model reasons about the conversation. The second has its own quota,
 // so a saturated or retired model does not leave the person without an answer.
-export const MODELS = ['gpt-4.1', 'gpt-4o-mini'];
+// gpt-4.1 and gpt-4o-mini shut down on 2027-01-14. On the live batteries (115 dictations)
+// gpt-5.4-mini matched them within 3 cases at the same speed; gpt-6-luna is cheaper but dropped dates.
+export const MODELS = ['gpt-5.4-mini', 'gpt-6-luna'];
 
 // GPT-5 and later reason before answering: they take an effort level instead of a temperature.
 // «model:effort» picks the level; planning needs a quick, exact answer, so the default is none.

@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { planCrmTurn } from '../supabase/functions/copilot-deliver/crm-turn.mjs';
 import { planRegistrationTurn, registrationArgs } from '../supabase/functions/copilot-deliver/registration-turn.mjs';
-import { MODELS } from '../supabase/functions/copilot-deliver/model.mjs';
+import { MODELS, modelRequest } from '../supabase/functions/copilot-deliver/model.mjs';
 import { cleanActionText } from '../supabase/functions/copilot-deliver/action-text.mjs';
 import { planAssistantTurn, composeAssistantReply, engineOwnsTurn, repliesToAssistant, cleanReply, assistantContext } from '../supabase/functions/copilot-deliver/assistant-turn.mjs';
 import { routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer } from '../supabase/functions/copilot-deliver/delivery.mjs';
@@ -458,4 +458,12 @@ test('a dictated meeting with a day and time becomes the appointment and its sta
   const gerardo = { appointment_stages: ['RS Reunión', 'M Reunión'], business_lines: [{ label: 'Bienes raíces', stages: ['RS Primer contacto', 'RS Reunión'] }, { label: 'Medicina', stages: ['M Primer Contacto', 'M Reunión'] }] };
   assert.equal(registrationArgs({ plan, text: 'x', context: gerardo }).stage, undefined);
   assert.equal(registrationArgs({ plan: { ...plan, business: 'Medicina' }, text: 'x', context: gerardo }).stage, 'M Reunión');
+});
+
+test('reasoning models get an effort level instead of a temperature', () => {
+  assert.deepEqual(modelRequest('gpt-4.1'), { model: 'gpt-4.1', temperature: 0 });
+  assert.deepEqual(modelRequest('gpt-5.4-mini'), { model: 'gpt-5.4-mini', reasoning: { effort: 'none' } });
+  assert.deepEqual(modelRequest('gpt-6-luna:low'), { model: 'gpt-6-luna', reasoning: { effort: 'low' } });
+  // Nothing in the live list relies on a model that OpenAI has already retired.
+  assert.ok(MODELS.every(model => !/^gpt-4/.test(model)));
 });
