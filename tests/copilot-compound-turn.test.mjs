@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { planCrmTurn } from '../supabase/functions/copilot-deliver/crm-turn.mjs';
+import { planRegistrationTurn, registrationArgs } from '../supabase/functions/copilot-deliver/registration-turn.mjs';
+import { MODELS } from '../supabase/functions/copilot-deliver/model.mjs';
 import { routes, classifyDelivery, failure, isRegistrationAcceptance } from '../supabase/functions/copilot-deliver/delivery.mjs';
 
 const dictation = 'Me llegó Nicolás barrón o algo así. Es de California y busca second home o unidad de negocio. Quiere viajar al Caribe en marzo o abril. Presupuesto 400 mil dólares, 30% de enganche. Agenda el Zoom el lunes a las 12 de California, tres de la tarde en Cancún. Recuérdame un día antes y una hora antes. Pásalo al siguiente ciclo, guárdame el Discovery. Busca villas de tres recámaras o un departamento cerca de la playa. Hay que mandar la liga de Zoom.';
@@ -25,13 +27,18 @@ test('voice transcription and typed input reach the same structured CRM path wit
   const actor = { organization_id: '00000000-0000-0000-0000-000000000001', profile_id: 'own-user', chat_id: -1, crm_context_enabled: true };
   const requestId = '30000000-0000-4000-8000-000000000001';
   runInNewContext(stripTypeScriptTypes(source), {
-    routes, classifyDelivery, failure, isRegistrationAcceptance, Response, AbortSignal, console,
+    routes, classifyDelivery, failure, isRegistrationAcceptance, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
     planCrmTurn: (args) => planCrmTurn({ ...args, now: new Date('2026-12-05T17:30:00Z'), fetcher: async (url, options) => {
       assert.equal(url, 'https://api.openai.com/v1/responses');
       const body = JSON.parse(options.body);
       assert.equal(body.store, false);
       assert.equal(body.text.format.strict, true);
-      assert.deepEqual(JSON.parse(body.input), { ahora: '2026-12-05T17:30:00.000Z', contexto: context, mensaje_actual: dictation });
+      const input = JSON.parse(body.input);
+      assert.equal(input.ahora, '2026-12-05T17:30:00.000Z');
+      assert.match(input.ahora_local, /sábado, 5 de diciembre de 2026.*12:30/);
+      assert.equal(input.proximos_dias[2], 'lunes 2026-12-07');
+      assert.deepEqual(input.contexto, context);
+      assert.equal(input.mensaje_actual, dictation);
       return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(plan) }] }] });
     } }),
     Deno: { env: { get: k => ({ SB_URL: 'https://db.invalid', SB_ANON_KEY: 'public', SB_SERVICE_ROLE_KEY: 'service', OPENAI_API_KEY: 'mock-key' }[k]) }, serve: h => { handler = h; } },
@@ -60,10 +67,10 @@ test('voice transcription and typed input reach the same structured CRM path wit
   assert.deepEqual(calls, ['copilot_ingress_actor', 'copilot_delivery_begin', 'copilot_delivery_waiting', 'fn_copilot_crm_turn_context', 'fn_copilot_apply_crm_turn']);
 });
 
-test('the planner retries temporary provider failures once and tolerates a long transcription', async () => {
+test('the planner moves to the second model after a temporary failure and tolerates a long transcription', async () => {
   const text = dictation + (' Hay más detalles del Discovery y del viaje, sin más órdenes.'.repeat(200));
   let attempts = 0;
-  const result = await planCrmTurn({ key: 'mock-key', text, context: {}, fetcher: async (_url, request) => {
+  const result = await planCrmTurn({ key: 'mock-key', text, context: {}, wait: async () => {}, fetcher: async (_url, request) => {
     assert.equal(JSON.parse(JSON.parse(request.body).input).mensaje_actual, text);
     if (++attempts === 1) return Response.json({}, { status: 429 });
     return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(plan) }] }] });
@@ -71,7 +78,7 @@ test('the planner retries temporary provider failures once and tolerates a long 
   assert.deepEqual(result, plan);
   assert.equal(attempts, 2);
   attempts = 0;
-  await assert.rejects(planCrmTurn({ key: 'mock-key', text, context: {}, fetcher: async () => {
+  await assert.rejects(planCrmTurn({ key: 'mock-key', text, context: {}, wait: async () => {}, fetcher: async () => {
     attempts++;
     return Response.json({}, { status: 401 });
   } }), { status: 401 });
@@ -87,7 +94,7 @@ test('a lost write response recovers the authenticated receipt without replaying
   const requestId = '30000000-0000-4000-8000-000000000001';
   const saved = { ok: true, reply: { text: 'Guardé la nota y el recordatorio.' } };
   runInNewContext(stripTypeScriptTypes(source), {
-    routes, classifyDelivery, failure, isRegistrationAcceptance, Response, AbortSignal, console,
+    routes, classifyDelivery, failure, isRegistrationAcceptance, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
     planCrmTurn: async () => plan,
     Deno: { env: { get: k => ({ SB_URL: 'https://db.invalid', SB_ANON_KEY: 'public', SB_SERVICE_ROLE_KEY: 'service', OPENAI_API_KEY: 'mock-key' }[k]) }, serve: h => { handler = h; } },
     fetch: async (url, options) => {
@@ -115,39 +122,107 @@ test('a lost write response recovers the authenticated receipt without replaying
   assert.equal(readbacks, 1);
 });
 
-test('an open registration continues on its draft instead of searching for an existing lead', async () => {
+
+const emptyPlan = { intent: 'other', new_person: false, name: '', phone: '', email: '', business: '', stage: '', project: '', campaign: '', advisor: '',
+  budget_amount: 0, budget_currency: '', no_budget: false, notes: '', next_action: '', time_for: '', local_time: '', timezone: '', in_minutes: 0 };
+const elenaDraft = { name: 'Elena Prueba', payload: { name: 'Elena Prueba', phone: '5500001234', stage: 'RS Contactado' } };
+
+async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers = {} }) {
   const source = readFileSync('supabase/functions/copilot-deliver/index.ts', 'utf8').replace(/^import .*;\r?\n/gm, '');
   let handler;
   const calls = [];
-  const actor = { organization_id: '410570d9-2ce4-46eb-b77b-4a732861e238', profile_id: 'gerardo', chat_id: -9001, crm_context_enabled: true };
-  const text = 'Próxima acción es buscar las propiedades y presentarlas en un lapso o mayor de una semana a la cliente Flor Nogueda';
-  const requestId = '30000000-0000-4000-8000-000000000003';
+  const actor = { organization_id: '410570d9-2ce4-46eb-b77b-4a732861e238', profile_id: 'own-user', chat_id: -9001, crm_context_enabled: true };
   runInNewContext(stripTypeScriptTypes(source), {
-    routes, classifyDelivery, failure, isRegistrationAcceptance, Response, AbortSignal, console,
-    planCrmTurn: async () => { throw new Error('An open registration should use its draft'); },
+    routes, classifyDelivery, failure, isRegistrationAcceptance, registrationArgs, Response, AbortSignal, setTimeout, clearTimeout,
+    console: { error() {}, warn() {} },
+    planRegistrationTurn: async () => { if (registrationPlan instanceof Error) throw registrationPlan; return { ...emptyPlan, ...registrationPlan }; },
+    planCrmTurn: async () => { if (crmPlan instanceof Error) throw crmPlan; return crmPlan; },
     Deno: { env: { get: k => ({ SB_URL: 'https://db.invalid', SB_ANON_KEY: 'public', SB_SERVICE_ROLE_KEY: 'service', OPENAI_API_KEY: 'mock-key' }[k]) }, serve: h => { handler = h; } },
     fetch: async (url, options) => {
       const method = url.split('/').at(-1);
-      calls.push(method);
       const args = JSON.parse(options.body);
+      calls.push({ method, args, token: options.headers.Authorization });
       if (method === 'copilot_ingress_actor') return Response.json(actor);
       if (method === 'copilot_delivery_begin') return Response.json({ run: true, id: args.p_id });
       if (method === 'copilot_delivery_waiting') return Response.json(false);
-      if (method === 'fn_copilot_crm_turn_context') return Response.json({ registration: { name: 'Flor Nogueda', payload: { _ready: false } } });
-      if (method === 'bot_stage_create_lead_pre_tarjeta') {
-        assert.equal(args.p_telegram_chat_id, actor.chat_id);
-        assert.equal(args.p_args.name, 'Flor Nogueda');
-        assert.equal(args.p_args.next_action, 'buscar las propiedades y presentarlas en un lapso o mayor de una semana');
-        return Response.json({ ok: true, reply: { text: 'Anoté la próxima acción para Flor Nogueda. ¿Para qué fecha y hora la agendo?' } });
-      }
+      if (method === 'fn_copilot_crm_turn_context') return Response.json({ history: [], ...context });
       if (method === 'fn_copilot_delivery_finish') return Response.json(true);
-      throw new Error('Unexpected route ' + method);
+      return Response.json(method in answers ? answers[method] : { ok: true, reply: { text: method } });
     },
   });
   const response = await handler({ method: 'POST', headers: new Headers({ Authorization: 'Bearer user' }),
-    json: async () => ({ route: 'crm', chat_id: actor.chat_id, request_id: requestId, text }) });
-  assert.equal(response.status, 200);
-  const saved = await response.json();
-  assert.match(saved.reply.text, /¿Para qué fecha y hora/, JSON.stringify({ saved, calls }));
-  assert.deepEqual(calls, ['copilot_ingress_actor', 'copilot_delivery_begin', 'copilot_delivery_waiting', 'fn_copilot_crm_turn_context', 'bot_stage_create_lead_pre_tarjeta', 'fn_copilot_delivery_finish']);
+    json: async () => ({ route: 'crm', chat_id: actor.chat_id, request_id: '30000000-0000-4000-8000-000000000003', text }) });
+  return { calls, body: await response.json(), call: name => calls.find(c => c.method === name) };
+}
+
+test('a follow-up with a date completes the open draft instead of searching for an existing client', async () => {
+  const turn = await runTurn({ text: 'Regístrala para el lunes 14 de diciembre a las 12 del mediodía',
+    context: { registration: elenaDraft, crm_intent: false, registration_intent: true },
+    plan: { intent: 'register', next_action: 'Buscar propiedades y presentarlas', time_for: 'next_action', local_time: '2026-12-14T12:00' } });
+  const { p_args } = turn.call('bot_stage_create_lead').args;
+  assert.equal(p_args.name, 'Elena Prueba');
+  assert.equal(p_args._merge_pending, true);
+  assert.equal(p_args.local_time, '2026-12-14T12:00');
+  assert.equal(p_args.next_action, 'Buscar propiedades y presentarlas');
+  assert.equal(turn.call('copilot-transcribe'), undefined);
+});
+
+test('a natural acceptance confirms as the signed-in person and a rejection reason reaches them', async () => {
+  const question = { ok: false, needs_input: 'date', reply: { text: 'Todavía no lo registré. ¿Cuándo es?' } };
+  const turn = await runTurn({ text: 'sí, regístrala así por favor', context: { registration: elenaDraft, crm_intent: false }, plan: { intent: 'confirm' },
+    answers: { copilot_confirm_registration: question } });
+  assert.equal(turn.call('copilot_confirm_registration').token, 'Bearer user');
+  assert.equal(turn.body.reply.text, question.reply.text);
+  assert.equal(turn.call('fn_copilot_delivery_finish').args.p_status, 'completed');
+});
+
+test('another topic leaves the draft untouched and reaches its own engine', async () => {
+  const query = await runTurn({ text: '¿Qué tengo hoy?', context: { registration: elenaDraft, crm_intent: false }, plan: { intent: 'other' } });
+  assert.ok(query.call('copilot-transcribe'));
+  assert.equal(query.call('bot_stage_create_lead'), undefined);
+  const crm = await runTurn({ text: 'De Mario Ejemplo agrega próxima acción', context: { registration: elenaDraft, crm_intent: true }, plan: { intent: 'other' }, crmPlan: plan });
+  assert.ok(crm.call('fn_copilot_apply_crm_turn'));
+});
+
+test('a saturated interpreter falls back, and says nothing was saved when no engine could start', async () => {
+  const down = Object.assign(new Error('busy'), { status: 429, planning: true });
+  const fresh = await runTurn({ text: 'Registra a Dana', context: { registration_intent: true, crm_intent: false }, plan: down });
+  assert.ok(fresh.call('copilot-transcribe'));
+  const crm = await runTurn({ text: 'Pon próxima acción', context: { crm_intent: true }, crmPlan: down });
+  assert.match(crm.body.reply.text, /No guardé ni cambié nada/);
+  assert.equal(crm.call('fn_copilot_delivery_finish').args.p_code, 'provider_rate_limit');
+  assert.equal(crm.call('copilot-transcribe'), undefined);
+});
+
+test('card arguments keep only dictated phones, real names and the appointment date', () => {
+  const context = { appointment_stages: ['RS Reunión'], history: [{ role: 'user', text: 'su número es más 1-202-555-0173' }, { role: 'ai', text: 'Tel 5500000000' }] };
+  const args = extra => registrationArgs({ plan: { ...emptyPlan, intent: 'register', name: 'Dana', ...extra }, text: 'Da de alta a Dana', context });
+  assert.equal(args({ phone: '+12025550173' }).phone, '+12025550173');
+  assert.equal(args({ phone: '5500000000' }).phone, undefined);
+  assert.equal(args({ name: 'Nuevo Cliente' }).name, undefined);
+  const message = { stage: 'RS Reunión', next_action: 'Mandar mensaje', local_time: '2026-12-09T10:00' };
+  assert.equal(args({ ...message, time_for: 'next_action' }).local_time, undefined);
+  assert.equal(args({ ...message, time_for: 'appointment' }).local_time, '2026-12-09T10:00');
+  const other = registrationArgs({ plan: { ...emptyPlan, new_person: true, name: 'Dana' }, text: 'Dana', context: { ...context, registration: elenaDraft } });
+  assert.equal(other._new_draft, true); assert.equal(other._merge_pending, undefined);
+});
+
+test('the interpreter cannot accept a draft that does not exist and each attempt uses another model', async () => {
+  const models = [];
+  const result = await planRegistrationTurn({ key: 'k', text: 'sí', context: {}, wait: async () => {}, fetcher: async (_url, request) => {
+    models.push(JSON.parse(request.body).model);
+    if (models.length === 1) return Response.json({}, { status: 404 });
+    return Response.json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({ ...emptyPlan, intent: 'confirm' }) }] }] });
+  } });
+  assert.equal(result.intent, 'other');
+  assert.deepEqual(models, MODELS);
+});
+
+test('sample evaluations are rejected for a signed-in person', async () => {
+  const source = readFileSync('supabase/functions/copilot-deliver/index.ts', 'utf8').replace(/^import .*;\r?\n/gm, '');
+  let handler;
+  runInNewContext(stripTypeScriptTypes(source), { Response, planRegistrationTurn: () => assert.fail('must not run'),
+    Deno: { env: { get: k => ({ SB_SERVICE_ROLE_KEY: 'service' }[k] ?? 'x') }, serve: h => { handler = h; } } });
+  const response = await handler({ method: 'POST', headers: new Headers({ Authorization: 'Bearer user' }), json: async () => ({ evaluate: 'registration', text: 'x' }) });
+  assert.equal(response.status, 403);
 });
