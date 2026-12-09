@@ -2,6 +2,7 @@ import HuliWorkspace from "../dental-demo/TenantHuliWorkspace.jsx";
 import { DENTAL_DEMO_LEADS } from "../dental-demo/profile-data";
 import { portfolioCache } from "../lib/portfolio-cache.js";
 import { readAllRows } from "../lib/read-all-rows.js";
+import { mergeChangedLeads, CATCH_UP_MARGIN_MS, CATCH_UP_LIMIT, LEADS_STALE_EVENT } from "../lib/leads-catch-up.js";
 import { isCommonEntryLocation, readCommonEntryView, writeCommonEntryView } from "../lib/common-entry.js";
 /**
  * app/App.jsx — Shell principal de Stratos AI
@@ -1186,6 +1187,8 @@ export default function App() {
   const leadsScopeRef = useRef(leadsScope);
   leadsScopeRef.current = leadsScope;
   const leadsRequestRef = useRef(null);
+  // Reads what changed while realtime was not listening (see the leads effect).
+  const leadsCatchUpRef = useRef(null);
   const completePortfolioScope = useRef(null);
   const fullPortfolioCache = useMemo(() => portfolioCache.scope(leadsScope), [leadsScope]);
   const leadsCacheKey = user?.id ? `stratos.leads.cache.${leadsScope}` : null;
@@ -1369,6 +1372,56 @@ export default function App() {
     // caemos a fetchLeads() para preservar el comportamiento previo.
     const isPayloadValid = (row) => row && row.id && (row.stage || row.deleted_at !== undefined);
 
+    // ── Ponerse al día después de un corte ─────────────────────────────────
+    // Realtime solo entrega lo que pasa mientras el socket está conectado. Un
+    // teléfono que se bloquea, cambia de app o pierde señal se reconecta sin
+    // los cambios de ese rato: el 9-dic un cliente que registró el Copilot no
+    // apareció en el pipeline porque el aviso cayó justo en una reconexión.
+    // Al volver se leen solo las filas que cambiaron desde entonces (una
+    // consulta chica), nunca la cartera completa salvo que el hueco sea enorme.
+    const scope = leadsScope;
+    let lastSeenAt = Date.now();
+    let joinedOnce = false;
+    let catchUpTimer = null;
+    let catchingUp = false;
+    let hiddenAt = document.hidden ? Date.now() : null;
+    const catchUp = async () => {
+      if (catchingUp || leadsScopeRef.current !== scope) return;
+      catchingUp = true;
+      const startedAt = Date.now();
+      try {
+        const { data, error } = await supabase.from('leads').select('*')
+          .gte('updated_at', new Date(lastSeenAt - CATCH_UP_MARGIN_MS).toISOString())
+          .order('updated_at', { ascending: false })
+          .limit(CATCH_UP_LIMIT);
+        if (error || !Array.isArray(data) || leadsScopeRef.current !== scope) return;
+        lastSeenAt = startedAt;
+        if (data.length >= CATCH_UP_LIMIT) { fetchLeads({ silent: true }); return; }
+        if (data.length === 0) return;
+        const fresh = normalizeLeads(data.filter(row => !row.deleted_at));
+        const removed = data.filter(row => row.deleted_at).map(row => row.id);
+        setLeadsData(prev => mergeChangedLeads(prev, fresh, removed));
+      } catch (_) {
+        // Sin red: el siguiente regreso o reconexión lo vuelve a intentar.
+      } finally {
+        catchingUp = false;
+      }
+    };
+    const scheduleCatchUp = (delay = 400) => {
+      if (catchUpTimer) clearTimeout(catchUpTimer);
+      catchUpTimer = setTimeout(() => { catchUpTimer = null; void catchUp(); }, delay);
+    };
+    leadsCatchUpRef.current = scheduleCatchUp;
+    // Handlers nombrados: el cleanup los quita (regla de performance de CLAUDE.md).
+    const onLeadsVisibility = () => {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (hiddenAt && Date.now() - hiddenAt > 5000) scheduleCatchUp(600);
+      hiddenAt = null;
+    };
+    const onLeadsOnline = () => scheduleCatchUp(600);
+    // El Copilot avisa cuando contesta: lo que diga que guardó ya debe verse.
+    const onLeadsStale = () => scheduleCatchUp(800);
+
     const ch = supabase.channel('leads-global')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'leads' }, (p) => {
         const row = p?.new;
@@ -1410,13 +1463,34 @@ export default function App() {
         if (!oldId) return scheduleFallback();
         setLeadsData(prev => prev.filter(l => l.id !== oldId));
       })
-      .subscribe();
+      .subscribe((status) => {
+        // The first join belongs to the full read above. A later one is a
+        // reconnection: whatever happened while it was down never arrived.
+        if (status !== 'SUBSCRIBED') return;
+        if (joinedOnce) scheduleCatchUp(0);
+        joinedOnce = true;
+      });
+
+    document.addEventListener('visibilitychange', onLeadsVisibility);
+    window.addEventListener('online', onLeadsOnline);
+    window.addEventListener(LEADS_STALE_EVENT, onLeadsStale);
     return () => {
       if (fallbackTimer) clearTimeout(fallbackTimer);
+      if (catchUpTimer) clearTimeout(catchUpTimer);
+      if (leadsCatchUpRef.current === scheduleCatchUp) leadsCatchUpRef.current = null;
+      document.removeEventListener('visibilitychange', onLeadsVisibility);
+      window.removeEventListener('online', onLeadsOnline);
+      window.removeEventListener(LEADS_STALE_EVENT, onLeadsStale);
       leadsRequestRef.current?.abort();
       supabase.removeChannel(ch);
     };
   }, [leadsScope, fetchLeads]);
+
+  // Abrir el CRM (o cualquier vista con cartera) trae lo que cambió mientras
+  // se estaba en otra pantalla, por ejemplo hablando con el Copilot.
+  useEffect(() => {
+    if (v === "c" || v === "d") leadsCatchUpRef.current?.(300);
+  }, [v]);
 
   // FIX (F5 perdía leads): los handlers de realtime arriba mutan leadsData
   // pero NO re-escribían el cache. Si el usuario hacía cambios y luego F5,

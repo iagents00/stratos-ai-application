@@ -126,7 +126,7 @@ test('a lost write response recovers the authenticated receipt without replaying
 
 
 const emptyPlan = { intent: 'other', new_person: false, name: '', phone: '', email: '', business: '', stage: '', project: '', campaign: '', advisor: '',
-  budget_amount: 0, budget_currency: '', no_budget: false, notes: '', next_action: '', time_for: '', local_time: '', timezone: '', in_minutes: 0 };
+  budget_amount: 0, budget_currency: '', no_budget: false, notes: '', next_action: '', pending: '', time_for: '', local_time: '', timezone: '', in_minutes: 0 };
 const elenaDraft = { name: 'Elena Prueba', payload: { name: 'Elena Prueba', phone: '5500001234', stage: 'RS Contactado' } };
 
 async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers = {}, model = [] }) {
@@ -138,7 +138,7 @@ async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers
   const asked = [], planners = [];
   const fetcher = async (url, options) => {
     const body = JSON.parse(options.body);
-    asked.push({ name: body.text.format.name, input: JSON.parse(body.input) });
+    asked.push({ name: body.text.format.name, input: JSON.parse(body.input), instructions: body.instructions });
     return Response.json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(model.shift()) }] }] });
   };
   const quiet = async () => {};
@@ -466,4 +466,65 @@ test('reasoning models get an effort level instead of a temperature', () => {
   assert.deepEqual(modelRequest('gpt-6-luna:low'), { model: 'gpt-6-luna', reasoning: { effort: 'low' } });
   // Nothing in the live list relies on a model that OpenAI has already retired.
   assert.ok(MODELS.every(model => !/^gpt-4/.test(model)));
+});
+
+test('a dictated Zoom stays the appointment; another errand becomes a pending note, never the Zoom\'s time', () => {
+  const stratos = { appointment_stages: ['Zoom Agendado'], business_lines: [] };
+  const dictated = 'Acabo de hablar con este cliente, se llama Manuel Ejemplo, quiere invertir en Cancún o Tulum. Tengo un zoom mañana a las tres de la tarde y recuérdame enviarle unas propiedades. Su número es 686-000-0000';
+  const mixed = { ...emptyPlan, intent: 'register', name: 'Manuel Ejemplo', phone: '6860000000', notes: 'Quiere invertir en Cancún o Tulum.',
+    next_action: 'Enviar propiedades', time_for: 'appointment', local_time: '2026-12-10T15:00' };
+  const args = registrationArgs({ plan: mixed, text: dictated, context: stratos });
+  assert.equal(args.stage, 'Zoom Agendado');
+  assert.equal(args.next_action, 'Zoom');
+  assert.equal(args.local_time, '2026-12-10T15:00');
+  assert.equal(args.notas, 'Quiere invertir en Cancún o Tulum.\nPendiente: enviar propiedades.');
+  // The interpreter already wrote the errand in the notes: it is not repeated.
+  const noted = registrationArgs({ plan: { ...mixed, notes: 'Quiere invertir en Cancún o Tulum. Pendiente: enviar propiedades.' }, text: dictated, context: stratos });
+  assert.equal(noted.notas, 'Quiere invertir en Cancún o Tulum. Pendiente: enviar propiedades.');
+  // A real meeting is kept as it was said.
+  assert.equal(registrationArgs({ plan: { ...mixed, next_action: 'Visita al desarrollo' }, text: dictated, context: stratos }).next_action, 'Visita al desarrollo');
+  // Not an appointment stage: the errand keeps its own date.
+  const other = registrationArgs({ plan: { ...mixed, time_for: 'next_action' }, text: dictated, context: { appointment_stages: [] } });
+  assert.equal(other.next_action, 'Enviar propiedades');
+});
+
+test('an errand dictated with the Zoom is kept as a pending note even when the interpreter left it out of the notes', () => {
+  const stratos = { appointment_stages: ['Zoom Agendado'], business_lines: [] };
+  const dictated = 'Se llama Manuel Ejemplo, tengo un zoom mañana a las tres y recuérdame enviarle unas propiedades. Su número es 686-000-0000';
+  const plan = { ...emptyPlan, intent: 'register', name: 'Manuel Ejemplo', phone: '6860000000', notes: 'Quiere invertir en Cancún o Tulum.',
+    next_action: 'Zoom', pending: 'Enviarle propiedades.', time_for: 'appointment', local_time: '2026-12-10T15:00' };
+  const args = registrationArgs({ plan, text: dictated, context: stratos });
+  assert.equal(args.next_action, 'Zoom');
+  assert.equal(args.local_time, '2026-12-10T15:00');
+  assert.equal(args.notas, 'Quiere invertir en Cancún o Tulum.\nPendiente: enviarle propiedades.');
+  // Already in the notes, or nothing pending: the notes stay as they are.
+  assert.equal(registrationArgs({ plan: { ...plan, notes: 'Pendiente: enviarle propiedades.' }, text: dictated, context: stratos }).notas, 'Pendiente: enviarle propiedades.');
+  assert.equal(registrationArgs({ plan: { ...plan, pending: '' }, text: dictated, context: stratos }).notas, 'Quiere invertir en Cancún o Tulum.');
+});
+
+test('«regístralo» keeps the earlier dictation as the source of the expediente', () => {
+  const dictated = 'Acabo de hablar con este cliente se llama Manuel Ejemplo, su número es 686-000-0000';
+  const context = { appointment_stages: [], history: [{ role: 'user', text: dictated }, { role: 'ai', text: 'No encontré en tu cartera una ficha de «Manuel Ejemplo».' }] };
+  const plan = { ...emptyPlan, intent: 'register', name: 'Manuel Ejemplo', phone: '6860000000' };
+  const args = registrationArgs({ plan, text: 'Regístralo', context });
+  assert.equal(args.input_text, 'Regístralo');
+  assert.equal(args._dictation_source, dictated);
+  assert.equal(args.phone, '6860000000');
+  // A complete dictation is its own source.
+  assert.equal(registrationArgs({ plan, text: dictated, context })._dictation_source, undefined);
+});
+
+test('«no lo veo» right after a registration is checked in the CRM, not echoed back', async () => {
+  const history = [
+    { role: 'user', text: 'Se llama Manuel Ejemplo, Zoom mañana a las 3, su número es 686 000 0000' },
+    { role: 'ai', text: '▸ Listo · registré a Manuel Ejemplo\n· Etapa: «Zoom Agendado»' },
+  ];
+  const results = [{ consulta: 'contacto', buscado: 'Manuel Ejemplo', resultado: { total: 1, coincidencias: [{ nombre: 'Manuel Ejemplo', etapa: 'Zoom Agendado', asesor: 'Admin Stratos' }] } }];
+  const turn = await runTurn({ text: 'No lo veo en zoom agendado', context: { ...unrecognized, history }, answers: { fn_copilot_assistant_lookup: results },
+    model: [says('consulta', '', [{ name: 'contacto', query: 'Manuel Ejemplo' }]), { reply: 'Sí está: Manuel Ejemplo quedó en Zoom Agendado a nombre de Admin Stratos.' }] });
+  assert.deepEqual(turn.call('fn_copilot_assistant_lookup').args.p_lookups, [{ name: 'contacto', query: 'Manuel Ejemplo' }]);
+  assert.match(turn.body.reply.text, /Sí está/);
+  // The instructions the model receives say so explicitly.
+  assert.match(turn.asked[0].instructions, /no lo veo en Zoom Agendado/);
+  assert.match(turn.asked[1].instructions, /Nunca concluyas que alguien no está en una etapa/);
 });
