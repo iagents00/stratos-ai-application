@@ -53,7 +53,7 @@ Deno.serve(async req=>{
  if(!receipt.run)return reply(receipt.response?{...receipt.response,persisted:true,request_id:receipt.id}:{ok:false,pending:true,request_id:receipt.id,reply:{text:'Esta solicitud ya está en curso. Estoy esperando su respuesta; no necesitas enviarla otra vez.',inline_keyboard:[]}});
  const crmTurn=body.route==='crm'&&!body.callback_data&&actor.crm_context_enabled===true;
  const complete=async()=>{
- let result;
+ let result,quotaHit=false;
  try{
   if(body.background===true||crmTurn){
    const deadline=Date.now()+45000;
@@ -83,12 +83,14 @@ Deno.serve(async req=>{
     // The interpreters keep the context they were tuned with; the assistant's own data stays apart.
     const {assistant,...plannerContext}=context;
     const tried:string[]=[];
+    // An exhausted model balance also stops the backup engine: the person must hear that, not «avisamos a soporte».
+    const noteQuota=(e:any)=>{if(e?.quota===true)quotaHit=true;};
     // Interpreting writes nothing. If it is unavailable, the original engine still answers.
     const register=async()=>{
      tried.push('registro');
      let plan:any=null;
      try{if(key)plan=await planRegistrationTurn({key,text:body.text,context:plannerContext});}
-     catch(e){console.error('Copilot registration planner failed',e.status??e.name);}
+     catch(e){noteQuota(e);console.error('Copilot registration planner failed',e.status??e.name);}
      if(plan?.intent==='confirm'){
       const accepted=await rpc('copilot_confirm_registration',{p_text:'si'},token);
       return accepted?serve(accepted):null;
@@ -103,7 +105,7 @@ Deno.serve(async req=>{
      tried.push('crm');
      let plan:any=null;
      try{if(key)plan=await planCrmTurn({key,text:body.text,context:plannerContext});}
-     catch(e){console.error('Copilot CRM planner failed',e.status??e.name,e.code??'');}
+     catch(e){noteQuota(e);console.error('Copilot CRM planner failed',e.status??e.name,e.code??'');}
      // A plan with nothing to do and nothing to ask is not an answer.
      if(!plan||!(plan.actions.length>0||plan.clarification.trim()||plan.zoom_link_requested))return null;
      // This RPC commits the reply and its CRM effects together.
@@ -120,7 +122,7 @@ Deno.serve(async req=>{
      const answered=(text:string)=>({status:'completed',response:{ok:true,source:'assistant',reply:{text,inline_keyboard:[]}},code:null});
      let turn:any=null;
      try{turn=await planAssistantTurn({key,text:body.text,context,tried});}
-     catch(e){console.error('Copilot assistant failed',e.status??e.name,e.code??'');}
+     catch(e){noteQuota(e);console.error('Copilot assistant failed',e.status??e.name,e.code??'');}
      if(turn?.kind==='registro')result=await register();
      else if(turn?.kind==='crm'){
       const written=await write();
@@ -142,6 +144,8 @@ Deno.serve(async req=>{
    body:JSON.stringify({chat_id:actor.chat_id,text:body.text,callback_data:body.callback_data||undefined,original_type:body.callback_data?'callback':'text',request_id:receipt.id}),signal:AbortSignal.timeout(80000)});
   let data={};try{data=await response.json();}catch{/* Empty/HTML responses are delivery failures. */}
   result=classifyDelivery(response.status,data);
+  // Without model balance the engine cannot choose any write, so nothing was saved.
+  if(result.status!=='completed'&&(result.code==='provider_quota'||(quotaHit&&result.code==='engine_error')))result=failure('provider_quota',true);
   }
   }
  }catch(e){result=failure(e.quota===true?'provider_quota':e.status===429?'provider_rate_limit':e.status===401||e.status===403?'provider_auth':e.name==='TimeoutError'?'engine_timeout':e.name==='QueueTimeout'?'engine_queue_timeout':'engine_network',e.planning===true);}
