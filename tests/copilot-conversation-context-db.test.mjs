@@ -351,6 +351,7 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
   await db.exec(readFileSync('supabase/migrations/335_copilot_understands_natural_requests.sql','utf8'));
   await db.exec(`create or replace function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
    create or replace function copilot_handle_pending(p_text text) returns text language sql as $$select 'previous flow'::text$$;
+   create table if not exists front_rpc_registry(nombre text primary key,nota text);
    create or replace function fn_fmt_cuando_legible(timestamptz,text) returns text language sql stable as $$select to_char($1 at time zone $2,'YYYY-MM-DD HH24:MI')$$;`);
   await db.exec(readFileSync('supabase/migrations/336_copilot_assistant_front_door.sql','utf8'));
   const turn=async(profile,text)=>{
@@ -426,5 +427,6 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
   assert.equal((await db.query("select copilot_pending_reply('hola') r")).rows[0].r,null);
   await db.query("update organizations set meta_config=meta_config #- '{crm,authenticatedCopilotBridge}' where id=$1",[stratos]);
   assert.equal((await db.query("select copilot_pending_reply('hola') r")).rows[0].r,'previous flow');
+  assert.equal((await db.query("select count(*)::int n from front_rpc_registry where nombre='copilot_pending_reply'")).rows[0].n,1);
  } finally { await db.close(); }
 });

@@ -321,6 +321,9 @@ begin
 end $fn$;
 revoke all on function public.copilot_pending_reply(text) from public,anon;
 grant execute on function public.copilot_pending_reply(text) to authenticated;
+insert into public.front_rpc_registry(nombre,nota) values
+ ('copilot_pending_reply','Respuestas pendientes de la conversación sin el puente de las apps instaladas; la identidad sale de auth.uid().')
+on conflict(nombre) do update set nota=excluded.nota;
 
 -- Installed apps wait for the bridge's answer. The delivery function now holds the request
 -- about three seconds to return the real reply, so the bridge allows it 6.5 instead of 4.
