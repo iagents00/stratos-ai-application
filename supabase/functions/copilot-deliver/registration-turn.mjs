@@ -78,7 +78,7 @@ export function registrationArgs({ plan, text, context }) {
     phone: spoken ? (plan.phone.trim().startsWith('+') ? '+' : '') + phone : undefined,
     email: plan.email, business: plan.business, stage: plan.stage, project: plan.project, campaign: plan.campaign,
     asesor_name: plan.advisor, notas: plan.notes, next_action: plan.next_action,
-    budget_currency: plan.budget_currency,
+    budget_currency: currencySaid(plan.budget_currency, [text, ...(context.history ?? []).filter(h => h.role === 'user').map(h => h.text)]),
     budget_numeric: plan.budget_amount > 0 ? plan.budget_amount : undefined,
     _no_budget: plan.no_budget || undefined,
   };
@@ -115,6 +115,17 @@ export function registrationArgs({ plan, text, context }) {
   const source = dictationSource({ text, context, plan });
   if (source !== text) args._dictation_source = source;
   return Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined && value !== ''));
+}
+
+// A currency the person never said is a guess: «800 k» for a client from Miami once became «800,000 pesos».
+// Without it the card asks («moneda por confirmar»).
+const CURRENCY_WORDS = {
+  pesos: /(?<![\p{L}\d])(pesos?|mxn|m\.?\s?n\.?)(?![\p{L}\d])/iu,
+  USD: /(?<![\p{L}\d])(d[oó]lar(es)?|dlls?|dls|usd|us\$|verdes)(?![\p{L}\d])/iu,
+};
+function currencySaid(currency, said) {
+  const words = CURRENCY_WORDS[currency];
+  return words && said.some(line => words.test(String(line ?? ''))) ? currency : undefined;
 }
 
 // Words that name a meeting with the person, accents included.
