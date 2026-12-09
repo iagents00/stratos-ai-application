@@ -5,8 +5,9 @@ export function classifyDelivery(status,body){
  const code=['provider_quota','provider_auth','provider_rate_limit','engine_error','client_update_required'].includes(body?.error)?body.error:status===401||status===403?'session_rejected':status===429?'provider_rate_limit':status>=500?'engine_error':'empty_response';
  return failure(code);
 }
-export function failure(code){
- return {status:'uncertain',code,response:{ok:false,error:code,reply:{text:'No pude confirmar la respuesta del asistente. Tu solicitud quedó identificada; revisa la conversación antes de repetirla. Ya avisamos al equipo de soporte.',inline_keyboard:[]}}};
+// nothingSaved is only for failures before any write could start.
+export function failure(code,nothingSaved=false){
+ return {status:'uncertain',code,response:{ok:false,error:code,reply:{text:nothingSaved?'El servicio de inteligencia artificial está saturado y no alcancé a procesar tu mensaje. No guardé ni cambié nada. Envíamelo otra vez en un momento.':'No pude confirmar la respuesta del asistente. Tu solicitud quedó identificada; revisa la conversación antes de repetirla. Ya avisamos al equipo de soporte.',inline_keyboard:[]}}};
 }
 export function isRegistrationAcceptance(text){
  const clean=String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();

@@ -70,7 +70,7 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
   const success=(await db.query("select fn_fmt_hecho($1) text",['Voy a registrar a Jessica\nPara que quede completo me falta: presupuesto. Pásamelo si lo tienes; o regístralo así con el botón de abajo.'])).rows[0].text;
   assert.match(success,/registré a Jessica/);assert.doesNotMatch(success,/regístralo así/);assert.match(success,/ya quedó registrado/);
   const call=async(tool,args)=>(await db.query('select bot_nlu_dispatch_gvintell(-771,$1,$2) result',[tool,args])).rows[0].result;
-  let r=await call('upsert_lead',{name:'Marco Valerio Pérez Goya',notas:'Terreno casi 10 ha en Tequila. Revisa agua con un arquitecto.',business:'bienes raíces',input_text:'Dame de alta a Marco en bienes raíces, mañana revisa el agua.',_dictation_source:'Dictado con repeticiones sobre 10 ha y estudios de Conagua en el terreno.'});
+  let r=await call('upsert_lead',{name:'Mario Ejemplo Pérez Goma',notas:'Terreno casi 10 ha en Tequila. Revisa agua con un arquitecto.',business:'bienes raíces',input_text:'Dame de alta a Mario en bienes raíces, mañana revisa el agua.',_dictation_source:'Dictado con repeticiones sobre 10 ha y estudios de Conagua en el terreno.'});
   assert.equal(r.staged,true);assert.match(r.reply.text,/Confirmas/);const token=r.token;
   assert.match(r.reply.text,/Sin teléfono por ahora/);
   // An older team plan cannot steal a confirmation of this contact card.
@@ -78,7 +78,7 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
   assert.equal((await db.query('select fn_copilot_contexto(-771) result')).rows[0].result.plan_esperando_confirmacion,null);
   assert.equal((await db.query('select count(*)::int n from leads')).rows[0].n,0);
   // The classifier may choose creation again; the original short acceptance wins.
-  r=await call('upsert_lead',{input_text:'crea a Marco en bienes raíces',_original_input_text:'si',name:'Marco Valerio Pérez Goya'});assert.equal(r.ok,true,JSON.stringify(r));
+  r=await call('upsert_lead',{input_text:'crea a Mario en bienes raíces',_original_input_text:'si',name:'Mario Ejemplo Pérez Goma'});assert.equal(r.ok,true,JSON.stringify(r));
   const again=await call('create_lead',{input_text:'sí'});assert.equal(again.already_closed,true);assert.notEqual(again.staged,true);
   let saved=(await db.query('select * from leads where organization_id=$1',[org])).rows[0];
   assert.equal(saved.phone,null);assert.equal(saved.next_action_at,null);assert.equal(saved.stage,'RS Primer contacto');
@@ -87,7 +87,7 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
   assert.equal((await db.query('select _bot_execute_pending(-771,$1) result',[token])).rows[0].result.ok,false);
   r=await call('update_client',{lead_id:saved.id,second_surname:'Golán',stage:'Contactado'});assert.equal(r.ok,true,JSON.stringify(r));
   assert.equal((await db.query('select action from bot_pending_confirm where telegram_chat_id=-771')).rows[0].action,'team_plan_superseded');
-  saved=(await db.query('select * from leads where organization_id=$1',[org])).rows[0];assert.equal(saved.name,'Marco Valerio Pérez Golán');assert.equal(saved.stage,'RS Contactado');
+  saved=(await db.query('select * from leads where organization_id=$1',[org])).rows[0];assert.equal(saved.name,'Mario Ejemplo Pérez Golán');assert.equal(saved.stage,'RS Contactado');
   r=await call('update_client',{lead_id:saved.id,phone:'3315201480'});assert.equal(r.ok,true);assert.equal((await db.query('select count(*)::int n from leads')).rows[0].n,1);
   r=await call('multi',{actions:[{tool_name:'update_client',args:{client_name:saved.name,nota:'La propietaria confirma el punto de encuentro; el arquitecto irá lunes o martes.'}},{tool_name:'add_expediente_note',args:{client_name:saved.name,nota:'La propietaria confirma el punto de encuentro; el arquitecto irá lunes o martes.'}}]});
   assert.equal(r.ok,true,JSON.stringify(r));
@@ -101,8 +101,8 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
   const foreign=(await db.query("insert into leads(organization_id,name,stage) values($1,'Foreign','M Contactado') returning id",[other])).rows[0].id;
   assert.equal((await call('update_client',{lead_id:foreign,second_surname:'Changed'})).ok,false);
   assert.equal((await db.query('select name from leads where id=$1',[foreign])).rows[0].name,'Foreign');
-  await db.query("insert into leads(organization_id,name,stage,asesor_id) values($1,'Marco Valerio Otro','RS Primer contacto',$2)",[org,actor]);
-  assert.equal((await call('update_client',{client_name:'Marco Valerio',stage:'Contactado'})).needs_input,'client');
+  await db.query("insert into leads(organization_id,name,stage,asesor_id) values($1,'Mario Ejemplo Otro','RS Primer contacto',$2)",[org,actor]);
+  assert.equal((await call('update_client',{client_name:'Mario Ejemplo',stage:'Contactado'})).needs_input,'client');
   assert.equal((await db.query("select fn_crm_stage_for_contact($1,'M Primer Contacto','Contactado') result",[org])).rows[0].result,'M Contactado');
   assert.equal((await db.query("select fn_crm_stage_for_contact($1,null,'Contactado') result",[org])).rows[0].result,null);
   assert.equal((await call('update_client',{lead_id:saved.id,stage:'RS Reunión'})).needs_input,'date');
@@ -193,11 +193,11 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
   await db.query("insert into organizations(id,name,slug,meta_config) values($1,'CRM Test','crm-test',$2)",[stratos,{crm:{pipeline,authenticatedCopilotBridge:true}}]);
   for(const [i,stage] of pipeline.entries()) await db.query('insert into org_stages(organization_id,orden,nombre) values($1,$2,$3)',[stratos,i+1,stage.name]);
   await db.query("insert into profiles(id,organization_id,name,role,telegram_chat_id,active) values($1,$2,'Advisor','asesor',-881,true)",[advisor,stratos]);
-  const registrationText='Próxima acción es buscar las propiedades y presentarlas durante la semana a Flor Nogueda';
+  const registrationText='Próxima acción es buscar las propiedades y presentarlas durante la semana a Elena Prueba';
   const registrationReceipt=(await db.query("insert into copilot_deliveries(id,profile_id,organization_id,input_hash,status) values(gen_random_uuid(),$1,$2,md5($3||E'\\n\\ncrm'),'processing') returning id",[advisor,stratos,registrationText])).rows[0].id;
-  await db.query("insert into bot_pending_actions(token,asesor_id,organization_id,telegram_chat_id,action_type,payload,summary,expires_at) values('flor-draft',$1,$2,-881,'create_lead',$3,'Flor Nogueda',now()+interval '1 hour')",[advisor,stratos,{name:'Flor Nogueda',_ready:false,_business_line:'realestate'}]);
+  await db.query("insert into bot_pending_actions(token,asesor_id,organization_id,telegram_chat_id,action_type,payload,summary,expires_at) values('elena-draft',$1,$2,-881,'create_lead',$3,'Elena Prueba',now()+interval '1 hour')",[advisor,stratos,{name:'Elena Prueba',_ready:false,_business_line:'realestate'}]);
   const registrationContext=(await db.query('select fn_copilot_crm_turn_context($1,$2,$3,$4) result',[stratos,advisor,registrationReceipt,registrationText])).rows[0].result;
-  assert.equal(registrationContext.registration.name,'Flor Nogueda');
+  assert.equal(registrationContext.registration.name,'Elena Prueba');
   assert.equal(registrationContext.registration.payload._business_line,'realestate');
   assert.equal(registrationContext.registration.payload._ready,false);
   const addContact=async(name,phone,owner=advisor)=>(await db.query("insert into leads(organization_id,asesor_id,name,phone,stage) values($1,$2,$3,$4,'Segundo Intento') returning id",[stratos,owner,name,phone])).rows[0].id;
@@ -271,5 +271,80 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
    assert.equal(r?.toISOString()??null,expected,JSON.stringify(when));
   }
   assert.equal((await db.query("select _copilot_crm_followup('12 p.m.') result")).rows[0].result,true);
+
+  // A real conversation: an inbound WhatsApp card, an appointment stage, and corrections on one draft.
+  await db.exec(`
+   create or replace function _bot_phone10(p text) returns text language sql immutable as $$select right(regexp_replace(coalesce(p,''),'[^0-9]','','g'),10)$$;
+   create or replace function fn_resolve_campaign(uuid,text) returns text language sql as $$select $2$$;
+   create or replace function _bot_kb_back() returns jsonb language sql as $$select '[]'::jsonb$$;
+   create or replace function _bot_err_envelope(p_inner jsonb) returns jsonb language plpgsql stable as $$
+   declare v_code text; v_text text; v_kb jsonb;
+   begin
+     v_code := p_inner->>'error';
+     case v_code when 'not_paired' then v_text := 'x';
+    else
+      v_text := 'Algo salió mal. Intenta en un minuto.';
+     end case;
+     return jsonb_build_object('ok',false,'code',v_code,'reply',jsonb_build_object('text',v_text));
+   end $$;
+   create or replace function copilot_agenda_create_from_text(p_text text,p_category text default null) returns jsonb language plpgsql as $$
+   declare v_profile public.profiles%rowtype;
+   begin
+  select * into v_profile from public.profiles where telegram_chat_id=-771;
+  if v_profile.organization_id='00000000-0000-0000-0000-000000000001' and public._copilot_crm_turn_intent(p_text) then return null; end if;
+     return '{"reply":{"text":"loose reminder"}}'::jsonb;
+   end $$;`);
+  await db.exec(readFileSync('supabase/migrations/334_copilot_registration_understands_context.sql','utf8'));
+  await db.query("update organizations set meta_config=jsonb_set(jsonb_set(meta_config,'{crm,copilotReminders}','true'),'{crm,authenticatedCopilotBridge}','true') where id=$1",[org]);
+  await db.query('update bot_pending_actions set consumed_at=now()');
+  const stage=async args=>(await db.query('select bot_stage_create_lead_pre_tarjeta(-771,$1) result',[{_structured:true,...args}])).rows[0].result;
+  const accept=async()=>(await db.query("select bot_crm_confirm_from_text(-771,'si') result")).rows[0].result;
+  const leadOf=async phone=>(await db.query('select * from leads where organization_id=$1 and right(phone,10)=$2',[org,phone])).rows;
+  await db.query("insert into leads(organization_id,asesor_id,name,phone,phone_normalized,stage) values($1,$2,'Ellen','+525500001234','525500001234','RS Primer contacto')",[org,actor]);
+  r=await stage({_new_draft:true,name:'Elena Prueba',phone:'5500001234',business:'Bienes raíces',stage:'RS Contactado',budget_numeric:2000000,budget_currency:'pesos',notas:'Casa de tres recámaras en Playa del Carmen.',input_text:'Registra a Elena'});
+  assert.equal(r.staged,true,JSON.stringify(r));assert.match(r.reply.text,/ya está en tu CRM como Ellen/);
+  assert.equal((await leadOf('5500001234'))[0].name,'Ellen');
+  r=await stage({_merge_pending:true,name:'Elena Prueba',next_action:'Enviar tres opciones de casas',local_time:'2040-12-14T12:00',input_text:'para el 14 a las 12'});
+  assert.match(r.reply.text,/Enviar tres opciones de casas/);assert.match(r.reply.text,/2,000,000 pesos/);
+  r=await accept();assert.equal(r.ok,true,JSON.stringify(r));assert.doesNotMatch(r.reply.text,/ya existe/);
+  let elena=await leadOf('5500001234');
+  assert.equal(elena.length,1);assert.equal(elena[0].name,'Elena Prueba');assert.equal(elena[0].stage,'RS Contactado');
+  assert.equal(elena[0].next_action_at.toISOString(),'2040-12-14T17:00:00.000Z');
+  assert.match((await db.query('select descripcion from expediente_items where lead_id=$1',[elena[0].id])).rows[0].descripcion,/tres recámaras/);
+  // A repeated registration without a stage keeps the contact where it is.
+  r=await stage({_new_draft:true,name:'Elena Prueba',phone:'5500001234',business:'Bienes raíces',input_text:'alta'});assert.match(r.reply.text,/RS Contactado/);
+  // If the card changed after being shown, accepting it writes nothing.
+  await db.query("update leads set name='Otra persona' where id=$1",[elena[0].id]);
+  r=await accept();assert.equal(r.ok,false);assert.match(r.reply.text,/No guardé nada/);
+  assert.equal((await leadOf('5500001234'))[0].name,'Otra persona');
+
+  // An appointment stage asks first, accepts an alternative, and never shows a dead confirmation.
+  r=await stage({_new_draft:true,name:'Dana',phone:'+12025550173',stage:'RS Reunión',next_action:'Mandar mensaje',input_text:'Registra a Dana en reunión'});
+  assert.equal(r.needs_input,'date');assert.match(r.reply.text,/«RS Contactado» o «RS Cliente Ganado»/);assert.doesNotMatch(r.reply.text,/Confirmas/);
+  r=await accept();assert.equal(r.ok,false);assert.match(r.reply.text,/Todavía no lo registré.*RS Reunión/);
+  assert.equal((await leadOf('2025550173')).length,0);
+  // Drafts opened before this migration receive the same answer.
+  await db.query("update bot_pending_actions set payload=(payload-'_question')||'{\"_ready\":true}' where consumed_at is null");
+  r=await accept();assert.match(r.reply.text,/necesito el día y la hora/);
+  r=await stage({_merge_pending:true,name:'Dana',stage:'RS Contactado',_no_budget:true,input_text:'déjala en contactado, sin presupuesto'});
+  assert.equal(r.staged,true,JSON.stringify(r));assert.doesNotMatch(r.reply.text,/me falta/);assert.match(r.reply.text,/Mandar mensaje/);
+  r=await stage({_merge_pending:true,name:'Dana',phone:'+12025550174',input_text:'perdón, termina en 74'});assert.match(r.reply.text,/Mandar mensaje/);
+  r=await accept();assert.equal(r.ok,true,JSON.stringify(r));assert.equal((await leadOf('2025550174'))[0].stage,'RS Contactado');
+  r=await stage({_new_draft:true,name:'Rosa',phone:'5599988877',stage:'RS Reunión',local_time:'2040-12-14T12:00',next_action:'Reunión',input_text:'x'});
+  assert.equal(r.staged,true);r=await accept();assert.equal(r.ok,true,JSON.stringify(r));
+  r=await stage({_new_draft:true,input_text:'agregar a'});assert.equal(r.needs_input==='name'||r.needs_input==='business',true);assert.doesNotMatch(r.reply.text,/Confirmas/);
+
+  assert.match((await db.query("select _bot_err_envelope('{\"error\":\"x\",\"message\":\"Motivo claro\"}') r")).rows[0].r.reply.text,/Motivo claro/);
+  assert.equal((await db.query("select _bot_fmt_phone('+12025550173') r")).rows[0].r,'+1 202 555 0173');
+  assert.equal((await db.query("select _bot_fmt_phone('5500001234') r")).rows[0].r,'550 000 1234');
+  const order='De Mario Ejemplo agrega próxima acción que es enviar mensaje mañana a las 10:30 A.M. de Guadalajara';
+  assert.equal((await db.query('select copilot_agenda_create_from_text($1) r',[order])).rows[0].r,null);
+  for(const [utterance,crm,registration] of [
+   [order,true,false],['¿Cuál es la próxima acción de Mario?',false,false],['Dar de alta a Lucía en el pipeline de bienes raíces',false,true],
+   ['A la hora vamos a registrar a Dana',false,true],['Intenta a dar de alta de nuevo a Dana',false,true],['¿Qué tengo hoy?',false,false],['Recuérdame llamar a Pedro mañana',false,false],
+  ]){
+   const got=(await db.query('select _copilot_crm_turn_intent($1) crm,_copilot_registration_intent($1) registration',[utterance])).rows[0];
+   assert.deepEqual(got,{crm,registration},utterance);
+  }
  } finally { await db.close(); }
 });

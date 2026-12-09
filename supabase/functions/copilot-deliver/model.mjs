@@ -1,0 +1,45 @@
+// The first model reasons about the conversation. The second has its own quota,
+// so a saturated or retired model does not leave the person without an answer.
+export const MODELS = ['gpt-4.1', 'gpt-4o-mini'];
+
+// Weekday and local date prevent the model from deriving "el lunes" from a UTC string.
+export function localNow(now, timezone) {
+  const zone = timezone || 'America/Cancun';
+  return {
+    ahora: now.toISOString(),
+    ahora_local: new Intl.DateTimeFormat('es-MX', { timeZone: zone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' }).format(now),
+    proximos_dias: Array.from({ length: 8 }, (_, day) => {
+      const date = new Date(now.getTime() + day * 86_400_000);
+      return new Intl.DateTimeFormat('es-MX', { timeZone: zone, weekday: 'long' }).format(date) + ' '
+        + new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(date);
+    }),
+  };
+}
+
+// Planning has no CRM effects, so every attempt can be repeated safely.
+export async function askModel({ key, format, instructions, input, maxTokens, fetcher = fetch, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+  let failure;
+  for (const [index, model] of MODELS.entries()) {
+    if (index) await wait(400);
+    let response;
+    try {
+      response = await fetcher('https://api.openai.com/v1/responses', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(16_000),
+        body: JSON.stringify({ model, store: false, temperature: 0, max_output_tokens: maxTokens, instructions, text: { format }, input: JSON.stringify(input) }),
+      });
+      if (response.status === 401) throw Object.assign(new Error('Model key rejected'), { status: 401, final: true });
+      if (!response.ok) throw Object.assign(new Error('Model unavailable'), { status: response.status });
+      const data = await response.json();
+      const output = (data.output ?? []).flatMap(item => item.content ?? []).find(item => item.type === 'output_text')?.text;
+      if (data.status !== 'completed' || !output) throw new Error('Model returned an incomplete response');
+      return JSON.parse(output);
+    } catch (error) {
+      if (error.final) throw error;
+      console.warn('Copilot model attempt failed', model, error.status ?? error.name);
+      failure = error;
+    }
+  }
+  throw Object.assign(failure, { planning: true });
+}

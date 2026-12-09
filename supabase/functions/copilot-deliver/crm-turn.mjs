@@ -1,3 +1,5 @@
+import { askModel, localNow } from './model.mjs';
+
 const actionFields = {
   kind: { type: 'string', enum: ['note', 'move', 'next_action', 'reminder'] },
   evidence: { type: 'string' },
@@ -42,32 +44,9 @@ export const crmTurnInstructions = `Desglosa el MENSAJE ACTUAL del asesor de Str
 - Para las partes ambiguas produce la acción con los campos conocidos y deja vacío el dato que falta, o devuelve una pregunta breve en clarification. Si solo está aclarando acciones de contexto.pending, marca continues_pending=true. Emite solo las que está aclarando, con pending_position igual a la posición de cada una en contexto.pending (empieza en 1). Conserva sus demás datos. El servidor conserva las demás acciones sin ejecutarlas. Para un pedido nuevo, continues_pending=false y pending_position=0. Si no hay una lista estructurada, usa el último pedido de ese contacto únicamente cuando el usuario lo está aclarando y el asistente indicó que faltaba un dato. No repitas acciones confirmadas. En un nuevo tema, no reanudes acciones anteriores. Una consulta, negación, alta de cliente, encargo al equipo o pedido de mover una cartera entera no autoriza ninguna de estas escrituras.
 - El sistema devuelve lo que realmente guardó. Si agendan el Zoom sin mencionar una etapa, emite move a «Zoom Agendado». Si además pide enviar la liga de un Zoom de este turno, marca zoom_link_requested=true. No prometas haber enviado la liga o información fuera del CRM. Usa clarification únicamente para preguntas concretas para completar una parte del pedido. Campos de texto que no aplican van vacíos, enteros no usados van en 0, newest y discovery por defecto son false.`;
 
-export async function planCrmTurn({ key, text, context, fetcher = fetch, now = new Date() }) {
-  const payload = JSON.stringify({
-    model: 'gpt-4o-mini', store: false, max_output_tokens: 4500,
-    instructions: crmTurnInstructions, text: { format },
-    input: JSON.stringify({ ahora: now.toISOString(), contexto: context, mensaje_actual: text }),
-  });
-  const submit = () => fetcher('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(16_000),
-    body: payload,
-  });
-  // Planning has no CRM effects and can be tried once more after a transient failure.
-  let response;
-  try {
-    response = await submit();
-  } catch (error) {
-    if (error.name !== 'TimeoutError' && !(error instanceof TypeError)) throw error;
-  }
-  if (!response || response.status === 429 || response.status >= 500) response = await submit();
-  if (!response.ok) throw Object.assign(new Error('CRM planner unavailable'), { status: response.status });
-  const data = await response.json();
-  const output = (data.output ?? []).flatMap(item => item.content ?? [])
-    .find(item => item.type === 'output_text')?.text;
-  if (data.status !== 'completed' || !output) throw new Error('CRM planner returned an incomplete response');
-  const plan = JSON.parse(output);
+export async function planCrmTurn({ key, text, context, fetcher, now = new Date(), wait }) {
+  const plan = await askModel({ key, format, instructions: crmTurnInstructions, maxTokens: 4500, fetcher, wait,
+    input: { ...localNow(now, context.timezone), contexto: context, mensaje_actual: text } });
   if (!Array.isArray(plan.actions) || plan.actions.length > 10 || typeof plan.clarification !== 'string' || typeof plan.zoom_link_requested !== 'boolean' ||
       typeof plan.continues_pending !== 'boolean') {
     throw new Error('Invalid CRM plan');

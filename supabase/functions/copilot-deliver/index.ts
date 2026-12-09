@@ -1,6 +1,7 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import {routes,classifyDelivery,failure,isRegistrationAcceptance} from './delivery.mjs';
 import {planCrmTurn} from './crm-turn.mjs';
+import {planRegistrationTurn,registrationArgs} from './registration-turn.mjs';
 const url=Deno.env.get('SB_URL')??Deno.env.get('SUPABASE_URL')!,anon=Deno.env.get('SB_ANON_KEY')??Deno.env.get('SUPABASE_ANON_KEY')!,service=Deno.env.get('SB_SERVICE_ROLE_KEY')??Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Content-Type':'application/json','Cache-Control':'no-store'};
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
@@ -15,6 +16,13 @@ Deno.serve(async req=>{
  let body:any,actor:any;
  try{
   body=await req.json();
+  // Operations can evaluate the interpreter with sample conversations. It reads and writes no data.
+  if(body.evaluate){
+   if(token!=='Bearer '+service)return reply({error:'session_required'},403);
+   const key=Deno.env.get('OPENAI_API_KEY')!,sample={key,text:body.text,context:body.context,now:new Date(body.now)};
+   try{return reply({plan:await(body.evaluate==='crm'?planCrmTurn(sample):planRegistrationTurn(sample))});}
+   catch(e){return reply({error:'planner_failed',status:e.status??null},502);}
+  }
   if(!/^[a-f0-9-]{36}$/i.test(body.request_id)||!Object.hasOwn(routes,body.route)||typeof body.text!=='string'||body.text.length>20000)return reply({error:'invalid_request'},400);
   actor=await rpc('copilot_ingress_actor',{p_chat_id:body.chat_id},token);
   const only={nsg:'4a17b181-35d2-41b3-b639-6e0bd4c38acc',dental:'6c5cf32a-3db4-477d-bbed-26d90231bc9a'}[body.route];
@@ -48,14 +56,23 @@ Deno.serve(async req=>{
    const serviceToken='Bearer '+service;
    const context=await rpc('fn_copilot_crm_turn_context',args,serviceToken);
    if(context){
-    if(context.registration){
-     const match=body.text.match(/pr[oó]xima\s+acci[oó]n\s*(?:es|ser[ií]a|:)?\s*(.+?)(?:\s+a\s+(?:la\s+)?cliente\s+.+)?$/i);
-     const staged=await rpc('bot_stage_create_lead_pre_tarjeta',{p_telegram_chat_id:actor.chat_id,p_args:{
-      input_text:body.text,name:context.registration.name,...(match?.[1]?{next_action:match[1].trim()}:{}),
-     }},serviceToken);
-     result=staged?.reply?.text?{status:'completed',response:staged,code:null}:classifyDelivery(200,staged);
-    }else{
     const key=Deno.env.get('OPENAI_API_KEY');
+    const serve=(answer:any)=>answer?.reply?.text?{status:'completed',response:answer,code:null}:classifyDelivery(200,answer);
+    if(context.registration||context.registration_intent){
+     // Interpreting writes nothing. If it is unavailable, the original engine still answers.
+     let plan:any=null;
+     try{if(key)plan=await planRegistrationTurn({key,text:body.text,context});}
+     catch(e){console.error('Copilot registration planner failed',e.status??e.name);}
+     if(plan?.intent==='confirm'){
+      const accepted=await rpc('copilot_confirm_registration',{p_text:'si'},token);
+      if(accepted)result=serve(accepted);
+     }else if(plan?.intent==='cancel'){
+      result=serve(await rpc('bot_cancel_latest_pending',{p_telegram_chat_id:actor.chat_id},serviceToken));
+     }else if(plan?.intent==='register'){
+      result=serve(await rpc('bot_stage_create_lead',{p_telegram_chat_id:actor.chat_id,p_args:registrationArgs({plan,text:body.text,context})},serviceToken));
+     }
+    }
+    if(!result&&context.crm_intent!==false){
     if(!key)throw Object.assign(new Error('CRM planner is not configured'),{status:401});
     const plan=await planCrmTurn({key,text:body.text,context});
     const saved=await rpc('fn_copilot_apply_crm_turn',{...args,p_plan:plan},serviceToken);
@@ -72,7 +89,7 @@ Deno.serve(async req=>{
   result=classifyDelivery(response.status,data);
   }
   }
- }catch(e){result=failure(e.status===429?'provider_rate_limit':e.status===401||e.status===403?'provider_auth':e.name==='TimeoutError'?'engine_timeout':e.name==='QueueTimeout'?'engine_queue_timeout':'engine_network');}
+ }catch(e){result=failure(e.status===429?'provider_rate_limit':e.status===401||e.status===403?'provider_auth':e.name==='TimeoutError'?'engine_timeout':e.name==='QueueTimeout'?'engine_queue_timeout':'engine_network',e.planning===true);}
  try{
   const saved=await rpc('fn_copilot_delivery_finish',{p_org:actor.organization_id,p_profile:actor.profile_id,p_id:receipt.id,p_status:result.status,p_response:result.response,p_code:result.code},'Bearer '+service);
   if(saved!==true)throw Error('receipt_state_changed');
