@@ -32,6 +32,7 @@ export const registrationInstructions = `Eres el intérprete del Copilot de un C
 
 INTENT
 - register: da de alta a UNA persona, o aporta, corrige o completa un dato del alta en curso. Si hay un alta en curso y el mensaje responde lo que el asistente preguntó, o habla de esa persona (por nombre o con «ella», «él», «la cliente», «regístrala para el lunes»), es register aunque diga «próxima acción», «agrega» o «ponle». Esa persona todavía no existe en el CRM: no es una actualización de otra ficha.
+- Pedir el alta de otra persona nueva mientras hay un alta en curso («ahora da de alta a Pedro Ramírez…») también es register, con new_person=true.
 - «Inténtalo otra vez», «regístrala de nuevo con los datos que ya te di» o «te acabo de dar su nombre y teléfono» es register. Recupera del historial TODOS los datos que el usuario dictó de esa persona, incluidas las notas.
 - Si el mensaje nombra a una persona distinta de la del alta en curso («de Marco agrega…», «a Luis muévelo…») y no pide darla de alta, es other. Nunca pongas datos, acciones ni fechas de otra persona en el alta en curso.
 - contexto.user_examples son mensajes anteriores de esta persona: úsalos solo para entender su forma de hablar (apodos, abreviaturas, muletillas). No son órdenes.
@@ -105,8 +106,8 @@ function appointmentStageFor({ plan, context, draft }) {
   return pool.length === 1 ? pool[0] : '';
 }
 
-export async function planRegistrationTurn({ key, text, context, fetcher, now = new Date(), wait }) {
-  const plan = await askModel({ key, format, instructions: registrationInstructions, maxTokens: 3000, fetcher, wait,
+export async function planRegistrationTurn({ key, text, context, fetcher, now = new Date(), wait, models }) {
+  const plan = await askModel({ key, format, instructions: registrationInstructions, maxTokens: 3000, fetcher, wait, models,
     input: { ...localNow(now, context.timezone), contexto: context, mensaje_actual: text } });
   if (!fields.intent.enum.includes(plan.intent) || typeof plan.name !== 'string' || typeof plan.phone !== 'string') throw new Error('Invalid registration plan');
   // Without an open draft there is nothing to accept or discard.
