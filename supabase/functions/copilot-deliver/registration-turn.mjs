@@ -1,4 +1,5 @@
 import { askModel, localNow } from './model.mjs';
+import { cleanActionText } from './action-text.mjs';
 
 const fields = {
   intent: { type: 'string', enum: ['register', 'confirm', 'cancel', 'other'] },
@@ -49,7 +50,7 @@ DATOS (solo con intent=register; los demás van vacíos, 0 o false)
 - advisor: solo si pide asignar el alta a otra persona del equipo.
 - budget_amount en unidades completas (2 millones = 2000000). budget_currency solo si la dijo. no_budget=true si dice que no hay o no sabe el presupuesto.
 - notes: lo que describe a la persona y su necesidad, completo y ordenado: qué busca, zona, recámaras, crédito, situación, origen, condiciones. Conserva las dudas como dudas. Sin órdenes para el asistente y sin repetir lo que ya está en notas del alta en curso.
-- next_action: qué va a hacer el asesor, como frase corta en infinitivo y completa («Enviar tres opciones de casas que cumplan lo que busca»). Sin el nombre del campo, sin la fecha y sin «con Dana es». «Recuérdame que…» sobre esa persona también define su próxima acción y su hora.
+- next_action: qué va a hacer el asesor, como frase corta en infinitivo y completa («Enviar tres opciones de casas que cumplan lo que busca»). Sin el nombre del campo y sin «con Dana es». Nunca pongas el día ni la hora en este texto («mañana», «el lunes», «a las tres»): van solo en local_time. Si la próxima acción es una cita con día y hora (Zoom, reunión, visita), next_action es la cita misma («Zoom», «Visita al desarrollo»), no «Agendar un Zoom». «Recuérdame que…» sobre esa persona también define su próxima acción y su hora.
 - Fecha: local_time en YYYY-MM-DDTHH:mm, calculada con ahora_local y proximos_dias. timezone IANA solo si el usuario nombra otra zona; «de Guadalajara» es America/Mexico_City. «En dos horas» es in_minutes=120 con local_time vacío. Si se corrige («14 de noviembre, perdón, de diciembre») vale la corrección. «Mediodía» es 12:00. Una hora límite («a más tardar a las cinco») es esa hora. Si falta el día o la hora, o dice «inmediatamente», deja la fecha vacía. No inventes una hora.
 - time_for: appointment si la fecha es de una cita o reunión con la persona; next_action si es de otra actividad. Una reunión que ya ocurrió no es una fecha futura: no la uses.`;
 
@@ -77,14 +78,31 @@ export function registrationArgs({ plan, text, context }) {
     budget_numeric: plan.budget_amount > 0 ? plan.budget_amount : undefined,
     _no_budget: plan.no_budget || undefined,
   };
+  // A meeting with a day and time is an appointment: its stage is what turns on the reminders.
+  const dated = Boolean(plan.local_time) || plan.in_minutes > 0;
+  const chosenStage = plan.stage || (draft?._stage_explicit === true ? draft.stage : '');
+  if (plan.time_for === 'appointment' && dated && !chosenStage) {
+    const stageForMeeting = appointmentStageFor({ plan, context, draft });
+    if (stageForMeeting) args.stage = stageForMeeting;
+  }
+  if (args.next_action) args.next_action = cleanActionText(args.next_action, { meeting: plan.time_for === 'appointment' && dated }) || undefined;
   // The only date of an appointment stage is the appointment itself.
-  const stage = plan.stage || draft?.stage;
+  const stage = args.stage || draft?.stage;
   const appointmentStage = (context.appointment_stages ?? []).includes(stage);
   if (!appointmentStage || plan.time_for === 'appointment') {
     Object.assign(args, { local_time: plan.local_time, timezone: plan.timezone, in_minutes: plan.in_minutes > 0 ? plan.in_minutes : undefined });
   }
-  if (appointmentStage && plan.time_for === 'appointment' && !plan.next_action && !draft?.next_action) args.next_action = 'Reunión';
+  if (appointmentStage && plan.time_for === 'appointment' && !args.next_action && !draft?.next_action) args.next_action = /zoom/i.test(stage) ? 'Zoom' : 'Reunión';
   return Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined && value !== ''));
+}
+
+// The appointment stage of the contact's business. With several businesses and none known yet, none is guessed.
+function appointmentStageFor({ plan, context, draft }) {
+  const stages = context.appointment_stages ?? [];
+  const label = plan.business || draft?._business_label || '';
+  const line = (context.business_lines ?? []).find(l => l.label === label);
+  const pool = line ? stages.filter(name => (line.stages ?? []).includes(name)) : stages;
+  return pool.length === 1 ? pool[0] : '';
 }
 
 export async function planRegistrationTurn({ key, text, context, fetcher, now = new Date(), wait }) {
