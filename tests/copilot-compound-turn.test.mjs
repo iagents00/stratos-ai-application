@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { planCrmTurn } from '../supabase/functions/copilot-deliver/crm-turn.mjs';
 import { planRegistrationTurn, registrationArgs } from '../supabase/functions/copilot-deliver/registration-turn.mjs';
 import { MODELS } from '../supabase/functions/copilot-deliver/model.mjs';
+import { cleanActionText } from '../supabase/functions/copilot-deliver/action-text.mjs';
 import { planAssistantTurn, composeAssistantReply, engineOwnsTurn, repliesToAssistant, cleanReply, assistantContext } from '../supabase/functions/copilot-deliver/assistant-turn.mjs';
 import { routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer } from '../supabase/functions/copilot-deliver/delivery.mjs';
 
@@ -431,4 +432,30 @@ test('a short reply answers the assistant\'s own question, never an older regist
   assert.equal(engineOwnsTurn({ text: 'sí', context: { ...afterQuestion, assistant: { ...afterQuestion.assistant, engine_waiting: true } } }), false);
   for (const reply of ['sí', 'No.', 'ok', 'dale', 'mejor no', 'va', 'sí, por favor']) assert.equal(isBareAnswer(reply), true, reply);
   for (const reply of ['sí, para mañana a las 10', 'menú', 'no la muevas todavía']) assert.equal(isBareAnswer(reply), false, reply);
+});
+
+test('the next action keeps the task and leaves the day and time to the exact date', () => {
+  assert.equal(cleanActionText('Agendar un Zoom para mañana a las tres de la tarde', { meeting: true }), 'Zoom');
+  assert.equal(cleanActionText('Llamarle mañana a las 10 de la mañana para confirmar'), 'Llamarle para confirmar');
+  assert.equal(cleanActionText('Llamar el próximo lunes a las 4'), 'Llamar');
+  assert.equal(cleanActionText('Mandar la propuesta hoy'), 'Mandar la propuesta');
+  assert.equal(cleanActionText('Enviar las tres opciones de casas que cumplan lo que busca'), 'Enviar las tres opciones de casas que cumplan lo que busca');
+  assert.equal(cleanActionText('Revisar las opciones de la mañana'), 'Revisar las opciones de la mañana');
+  assert.equal(cleanActionText('Agendar zoom'), 'Agendar zoom');
+});
+
+test('a dictated meeting with a day and time becomes the appointment and its stage', () => {
+  const plan = { ...emptyPlan, intent: 'register', name: 'Juan Demo', next_action: 'Agendar un Zoom para mañana a las tres de la tarde', time_for: 'appointment', local_time: '2026-12-10T15:00' };
+  const stratos = { appointment_stages: ['Zoom Agendado'], business_lines: [] };
+  const args = registrationArgs({ plan, text: 'Registra a Juan Demo, zoom mañana a las tres', context: stratos });
+  assert.equal(args.stage, 'Zoom Agendado');
+  assert.equal(args.next_action, 'Zoom');
+  assert.equal(args.local_time, '2026-12-10T15:00');
+  // A stage the user named wins, and without a time nothing is moved.
+  assert.equal(registrationArgs({ plan: { ...plan, stage: 'Seguimiento' }, text: 'x', context: stratos }).stage, 'Seguimiento');
+  assert.equal(registrationArgs({ plan: { ...plan, local_time: '' }, text: 'x', context: stratos }).stage, undefined);
+  // Two businesses with their own meeting stage: the stage follows the business, never a guess.
+  const gerardo = { appointment_stages: ['RS Reunión', 'M Reunión'], business_lines: [{ label: 'Bienes raíces', stages: ['RS Primer contacto', 'RS Reunión'] }, { label: 'Medicina', stages: ['M Primer Contacto', 'M Reunión'] }] };
+  assert.equal(registrationArgs({ plan, text: 'x', context: gerardo }).stage, undefined);
+  assert.equal(registrationArgs({ plan: { ...plan, business: 'Medicina' }, text: 'x', context: gerardo }).stage, 'M Reunión');
 });

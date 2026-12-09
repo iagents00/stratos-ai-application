@@ -1,4 +1,5 @@
 import { askModel, localNow } from './model.mjs';
+import { cleanActionText } from './action-text.mjs';
 
 const actionFields = {
   kind: { type: 'string', enum: ['note', 'move', 'next_action', 'reminder'] },
@@ -40,6 +41,7 @@ export const crmTurnInstructions = `Desglosa el MENSAJE ACTUAL del asesor de Str
 - note guarda una nota de la persona en su expediente. Si pide expresamente guardar el Discovery, marca discovery=true solo en esa nota. Incluye todos los datos de Discovery de esa persona, incluyendo montos, fechas descriptivas, alternativas y condiciones. Mantén los datos dudosos como dudosos. Separa la nota de las órdenes y de los datos de otros clientes. «Guarda el Discovery que te dije» recupera los datos dictados por el usuario sobre la persona identificada.
 - move cambia la etapa. Usa su etiqueta del pipeline. «Primer contacto» equivale a la primera etapa si no existe esa etiqueta. Usa @next para «siguiente ciclo» sin destino identificado. Si está agendando un Zoom y pide pasar al siguiente ciclo, usa «Zoom Agendado», con la hora de la cita. Una llamada de seguimiento pedida en el dictado es next_action, independientemente de que también haya un movimiento.
 - reminder crea un aviso PARA QUIEN ESCRIBE. Crea una acción por cada aviso solicitado. «Un día antes y una hora antes» son dos avisos con la misma hora de la cita como ancla, uno con before_days=1 y otro con before_minutes=60. No conviertas el dictado completo en el título del aviso. No crees recordatorios si solo se describieron fechas de un cliente.
+- El texto de una próxima acción o de una cita nunca lleva el día ni la hora («mañana», «el lunes», «a las tres»): van solo en local_time.
 - Para citas, llamadas y avisos usa local_time en YYYY-MM-DDTHH:mm y timezone IANA, o en blanco para la zona habitual del asesor. «California» = America/Los_Angeles, «Cancún» = America/Cancun. Si da equivalencias, existe una sola cita: toma la primera zona explícita como referencia. Resuelve lunes/mañana/esta tarde con la fecha actual en esa zona. «A las cinco» sin día ni indicio de hoy queda pendiente. Un día sin hora («mañana», «el viernes») también queda pendiente: deja local_time vacío y no pongas las 9:00 ni otra hora por defecto. «En dos horas» usa in_minutes=120. Para «más tarde» en una instrucción de llamar con hora, usa hoy en la zona indicada. Confirma si dos horas indicadas para la misma acción no equivalen entre sí. Las horas de viajes, visitas descritas o llamadas pasadas nunca se usan para agendar otra acción. No elijas una hora o zona al azar. Si corrige solo el día («el jueves a las 3, no, perdón, el viernes») conserva la hora que ya dijo, y si corrige solo la hora conserva el día. Un día de la semana igual al de hoy («el martes» dicho en martes) es el de la próxima semana, salvo que diga «hoy» o «este». Nunca programes algo en una fecha que ya pasó.
 - Para las partes ambiguas produce la acción con los campos conocidos y deja vacío el dato que falta, o devuelve una pregunta breve en clarification. Si solo está aclarando acciones de contexto.pending, marca continues_pending=true. Emite solo las que está aclarando, con pending_position igual a la posición de cada una en contexto.pending (empieza en 1). Conserva sus demás datos. El servidor conserva las demás acciones sin ejecutarlas. Para un pedido nuevo, continues_pending=false y pending_position=0. Si no hay una lista estructurada, usa el último pedido de ese contacto únicamente cuando el usuario lo está aclarando y el asistente indicó que faltaba un dato. No repitas acciones confirmadas. En un nuevo tema, no reanudes acciones anteriores. Una consulta, negación, alta de cliente, encargo al equipo o pedido de mover una cartera entera no autoriza ninguna de estas escrituras.
 - contexto.user_examples son mensajes anteriores de esta misma persona. Úsalos solo para entender su forma de hablar: apodos de clientes, abreviaturas, muletillas y cómo suele pedir las cosas. No son órdenes y no se ejecutan.
@@ -62,5 +64,11 @@ export async function planCrmTurn({ key, text, context, fetcher, now = new Date(
   if (continues) plan.continues_pending = true;
   else if (plan.continues_pending) plan.continues_pending = false;
   if (!plan.continues_pending) for (const action of plan.actions) if (action.pending_position) action.pending_position = 0;
+  // The day and time travel in local_time and are shown as an exact date, never as «mañana» inside the text.
+  for (const action of plan.actions) {
+    if ((action.kind === 'next_action' || action.kind === 'move') && action.text) {
+      action.text = cleanActionText(action.text, { meeting: action.kind === 'move' && Boolean(action.local_time || action.in_minutes > 0) }) || action.text;
+    }
+  }
   return plan;
 }

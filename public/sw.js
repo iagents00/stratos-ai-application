@@ -33,7 +33,7 @@
  *   sola en la próxima navegación. Ver `main.jsx` → SERVICE WORKER.
  */
 
-const CACHE_VERSION = 'stratos-v481'; // Copilot: el asistente conoce al equipo y deja al motor original lo que es suyo (carteras, tareas, ventas, recomendaciones).
+const CACHE_VERSION = 'stratos-v482'; // Copilot: próxima acción con fecha exacta, la cita pasa a Zoom Agendado y abrir la ficha ya no corre la hora.
 // const CACHE_VERSION = 'stratos-v424'; // v424: ficha de Google Play (textos + graficos de tienda)
 
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;

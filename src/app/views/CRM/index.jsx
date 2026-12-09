@@ -965,7 +965,11 @@ function CRM({ oc, co, leadsData, nonCommercialStages, propertyReports, setLeads
         // etapas-con-cita (normalizeLeads) lee next_action_at, la fecha "volvía"
         // a la vieja al recargar. Texto libre / no-fecha → se preserva el previo.
         const _ed = String(withScore.nextActionDate ?? '');
-        const _m = _ed.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+        // Solo una fecha que el asesor acaba de teclear es un instante nuevo. La que
+        // vino de la base («2026-12-10 15:00», hora de Cancún) no trae zona: leerla con
+        // la del teléfono corría la cita 3 horas en cualquier guardado (ej. al abrir la ficha).
+        const _prevEd = String(prev?.nextActionDate ?? prev?.next_action_date ?? '');
+        const _m = _ed !== _prevEd && _ed.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
         if (_m) { try { return new Date(`${_m[1]}T${_m[2]}`).toISOString(); } catch (_) {} }
         return withScore.next_action_at ?? prev?.next_action_at ?? null;
       })(),
