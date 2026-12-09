@@ -6,8 +6,8 @@ import { runInNewContext } from 'node:vm';
 import { planCrmTurn } from '../supabase/functions/copilot-deliver/crm-turn.mjs';
 import { planRegistrationTurn, registrationArgs } from '../supabase/functions/copilot-deliver/registration-turn.mjs';
 import { MODELS } from '../supabase/functions/copilot-deliver/model.mjs';
-import { planAssistantTurn, composeAssistantReply, engineOwnsTurn, cleanReply, assistantContext } from '../supabase/functions/copilot-deliver/assistant-turn.mjs';
-import { routes, classifyDelivery, failure, isRegistrationAcceptance } from '../supabase/functions/copilot-deliver/delivery.mjs';
+import { planAssistantTurn, composeAssistantReply, engineOwnsTurn, repliesToAssistant, cleanReply, assistantContext } from '../supabase/functions/copilot-deliver/assistant-turn.mjs';
+import { routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer } from '../supabase/functions/copilot-deliver/delivery.mjs';
 
 const dictation = 'Me llegó Nicolás barrón o algo así. Es de California y busca second home o unidad de negocio. Quiere viajar al Caribe en marzo o abril. Presupuesto 400 mil dólares, 30% de enganche. Agenda el Zoom el lunes a las 12 de California, tres de la tarde en Cancún. Recuérdame un día antes y una hora antes. Pásalo al siguiente ciclo, guárdame el Discovery. Busca villas de tres recámaras o un departamento cerca de la playa. Hay que mandar la liga de Zoom.';
 const plan = {
@@ -28,7 +28,7 @@ test('voice transcription and typed input reach the same structured CRM path wit
   const actor = { organization_id: '00000000-0000-0000-0000-000000000001', profile_id: 'own-user', chat_id: -1, crm_context_enabled: true };
   const requestId = '30000000-0000-4000-8000-000000000001';
   runInNewContext(stripTypeScriptTypes(source), {
-    routes, classifyDelivery, failure, isRegistrationAcceptance, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
+    routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer, repliesToAssistant, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
     planCrmTurn: (args) => planCrmTurn({ ...args, now: new Date('2026-12-05T17:30:00Z'), fetcher: async (url, options) => {
       assert.equal(url, 'https://api.openai.com/v1/responses');
       const body = JSON.parse(options.body);
@@ -95,7 +95,7 @@ test('a lost write response recovers the authenticated receipt without replaying
   const requestId = '30000000-0000-4000-8000-000000000001';
   const saved = { ok: true, reply: { text: 'Guardé la nota y el recordatorio.' } };
   runInNewContext(stripTypeScriptTypes(source), {
-    routes, classifyDelivery, failure, isRegistrationAcceptance, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
+    routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer, repliesToAssistant, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
     planCrmTurn: async () => plan,
     Deno: { env: { get: k => ({ SB_URL: 'https://db.invalid', SB_ANON_KEY: 'public', SB_SERVICE_ROLE_KEY: 'service', OPENAI_API_KEY: 'mock-key' }[k]) }, serve: h => { handler = h; } },
     fetch: async (url, options) => {
@@ -142,7 +142,7 @@ async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers
   };
   const quiet = async () => {};
   runInNewContext(stripTypeScriptTypes(source), {
-    routes, classifyDelivery, failure, isRegistrationAcceptance, registrationArgs, Response, AbortSignal, setTimeout, clearTimeout,
+    routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer, repliesToAssistant, registrationArgs, Response, AbortSignal, setTimeout, clearTimeout,
     console: { error() {}, warn() {} },
     planRegistrationTurn: async () => { planners.push('registro'); if (registrationPlan instanceof Error) throw registrationPlan; return { ...emptyPlan, ...registrationPlan }; },
     planCrmTurn: async () => { planners.push('crm'); if (crmPlan instanceof Error) throw crmPlan; return crmPlan; },
@@ -395,4 +395,39 @@ test('the assistant\'s turn is normalized before anything acts on it', async () 
   assert.equal(engineOwnsTurn({ text: 'sí', context: { assistant: { ...person, last_reply_by: 'motor' }, history: [{ role: 'ai', text: 'Entendí 2 acciones. ¿Confirmas?' }] } }), true);
   assert.equal(engineOwnsTurn({ text: '¿Cuántos contactos tengo en reunión y quiénes son los más recientes de esta semana?', context: { assistant: { ...person, last_reply_by: 'motor' }, history: [{ role: 'ai', text: '¿Confirmas?' }] } }), false);
   assert.equal(engineOwnsTurn({ text: 'sí', context: { assistant: person, history: [{ role: 'ai', text: '¿Confirmas?' }] } }), false);
+});
+
+test('a short reply answers the assistant\'s own question, never an older registration card', async () => {
+  const asked = [{ role: 'user', text: '¿Cómo va Diana?' }, { role: 'ai', text: 'Diana Prueba está en Seguimiento y su llamada está vencida. ¿Le reprogramo la llamada?' }];
+  const afterQuestion = { ...unrecognized, registration: elenaDraft, history: asked, assistant: { ...person, last_reply_by: 'assistant' } };
+  // «sí» accepts the assistant's proposal: Elena's open card is not confirmed.
+  const yes = await runTurn({ text: 'sí', context: afterQuestion, crmPlan: plan, model: [says('crm')] });
+  assert.equal(yes.call('copilot_confirm_registration'), undefined);
+  assert.equal(yes.call('bot_stage_create_lead'), undefined);
+  assert.ok(yes.call('fn_copilot_apply_crm_turn'));
+  assert.deepEqual(yes.planners, ['crm']);
+  // When the assistant asked about the card itself, the same «sí» does confirm it.
+  const card = await runTurn({ text: 'sí', context: afterQuestion, plan: { intent: 'confirm' }, model: [says('registro')],
+    answers: { copilot_confirm_registration: { ok: true, reply: { text: 'Registré a Elena Prueba.' } } } });
+  assert.equal(card.call('copilot_confirm_registration').args.p_text, 'si');
+  assert.equal(card.body.reply.text, 'Registré a Elena Prueba.');
+  // «no» does not discard the card either.
+  const no = await runTurn({ text: 'no', context: afterQuestion, plan: { intent: 'cancel' }, model: [says('respuesta', 'De acuerdo, la dejo como está.')] });
+  assert.equal(no.call('bot_cancel_latest_pending'), undefined);
+  assert.equal(no.body.reply.text, 'De acuerdo, la dejo como está.');
+  // If the assistant cannot read the answer, no other flow gets to guess what «sí» accepted.
+  const down = await runTurn({ text: 'sí', context: afterQuestion, model: [] });
+  assert.equal(down.call('copilot-transcribe'), undefined);
+  assert.equal(down.call('copilot_confirm_registration'), undefined);
+  assert.match(down.body.reply.text, /Dímelo completo/);
+  // After any other flow's card, «sí» keeps confirming the registration as before.
+  const usual = await runTurn({ text: 'sí', context: { ...unrecognized, registration: elenaDraft, history: [{ role: 'ai', text: 'Voy a registrar a Elena Prueba. ¿Confirmas?' }],
+    assistant: { ...person, last_reply_by: 'motor' } }, answers: { copilot_confirm_registration: { ok: true, reply: { text: 'Registré a Elena Prueba.' } } } });
+  assert.equal(usual.call('copilot_confirm_registration').args.p_text, 'sí');
+  assert.equal(usual.asked.length, 0);
+  // A longer message is a new request, and pending engine work does not capture a short answer to the assistant.
+  assert.equal(repliesToAssistant({ text: 'Registra también a su esposo Carlos con el mismo teléfono', context: afterQuestion }), false);
+  assert.equal(engineOwnsTurn({ text: 'sí', context: { ...afterQuestion, assistant: { ...afterQuestion.assistant, engine_waiting: true } } }), false);
+  for (const reply of ['sí', 'No.', 'ok', 'dale', 'mejor no', 'va', 'sí, por favor']) assert.equal(isBareAnswer(reply), true, reply);
+  for (const reply of ['sí, para mañana a las 10', 'menú', 'no la muevas todavía']) assert.equal(isBareAnswer(reply), false, reply);
 });

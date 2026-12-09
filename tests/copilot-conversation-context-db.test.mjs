@@ -394,6 +394,11 @@ test('dictated contacts persist without phone, confirm once, keep notes and thei
   assert.equal(found[1].resultado.coincidencias[0].proxima_accion,'Enviar tres opciones');
   assert.equal(found[1].resultado.coincidencias[0].expediente[0].texto,'Prefiere zona intermedia');
   assert.equal(found[2].resultado.coincidencias[0].nombre,'Flor Nogueda');
+  // Namesakes are told apart by the end of the phone or by the stage, never by those alone.
+  found=await lookup(advisor,[{name:'contacto',query:'Flor 2680'},{name:'contacto',query:'Flor contáctame'},{name:'contacto',query:'zoom agendado'}]);
+  assert.deepEqual(found[0].resultado.coincidencias.map(c=>c.nombre),['Flor Nogueda']);
+  assert.deepEqual(found[1].resultado.coincidencias.map(c=>c.nombre),['Florencia Díaz']);
+  assert.equal(found[2].resultado.total,0);
   // Each person sees their own portfolio; a manager sees the company's.
   assert.equal((await lookup(advisor,[{name:'contacto',query:'Flor Ajena'}]))[0].resultado.total,0);
   assert.equal((await lookup(manager,[{name:'contacto',query:'flor'}]))[0].resultado.total,3);

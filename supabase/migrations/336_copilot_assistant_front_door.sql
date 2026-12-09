@@ -152,10 +152,16 @@ begin
     where c.organization_id=p_org and c.deleted_at is null and (v_all or c.asesor_id=p.id)
      and ((v_q ~ '^[+0-9 ().-]+$' and length(v_digits)>=4
            and right(regexp_replace(coalesce(c.phone,''),'\D','','g'),length(v_digits))=v_digits)
-       -- Every word said must begin a word of the saved name: «Mari» finds «Maricruz».
-       or (v_q !~ '^[+0-9 ().-]+$' and length(v_words)>=2 and not exists(
-           select 1 from regexp_split_to_table(v_words,' ') w
-           where w<>'' and strpos(' '||public._copilot_words(c.name),' '||w)=0)))
+       -- Every word said must begin a word of the saved name: «Mari» finds «Maricruz». A word may
+       -- instead tell two namesakes apart by the end of the phone or by the stage («Carlos 0002»,
+       -- «Carlos seguimiento»), as long as some word names the person.
+       or (v_q !~ '^[+0-9 ().-]+$' and length(v_words)>=2
+        and not exists(select 1 from regexp_split_to_table(v_words,' ') w
+           where w<>'' and strpos(' '||public._copilot_words(c.name),' '||w)=0
+            and not (w ~ '^[0-9]{3,}$' and right(regexp_replace(coalesce(c.phone,''),'\D','','g'),length(w))=w)
+            and strpos(' '||public._copilot_words(c.stage),' '||w)=0)
+        and exists(select 1 from regexp_split_to_table(v_words,' ') w
+           where w<>'' and strpos(' '||public._copilot_words(c.name),' '||w)>0)))
    ), ranked as (
     select h.*,count(*) over() total,row_number() over(order by h.exacto desc,h.updated_at desc nulls last,h.id) rn from hit h
    )

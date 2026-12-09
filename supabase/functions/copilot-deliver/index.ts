@@ -1,8 +1,8 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
-import {routes,classifyDelivery,failure,isRegistrationAcceptance} from './delivery.mjs';
+import {routes,classifyDelivery,failure,isRegistrationAcceptance,isBareAnswer} from './delivery.mjs';
 import {planCrmTurn} from './crm-turn.mjs';
 import {planRegistrationTurn,registrationArgs} from './registration-turn.mjs';
-import {planAssistantTurn,composeAssistantReply,engineOwnsTurn} from './assistant-turn.mjs';
+import {planAssistantTurn,composeAssistantReply,engineOwnsTurn,repliesToAssistant} from './assistant-turn.mjs';
 const url=Deno.env.get('SB_URL')??Deno.env.get('SUPABASE_URL')!,anon=Deno.env.get('SB_ANON_KEY')??Deno.env.get('SUPABASE_ANON_KEY')!,service=Deno.env.get('SB_SERVICE_ROLE_KEY')??Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Content-Type':'application/json','Cache-Control':'no-store'};
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
@@ -62,7 +62,13 @@ Deno.serve(async req=>{
     await new Promise(resolve=>setTimeout(resolve,1000));
    }
   }
-  const confirmation=body.route==='crm'&&!body.callback_data&&isRegistrationAcceptance(body.text)
+  const args={p_org:actor.organization_id,p_actor:actor.profile_id,p_id:receipt.id,p_text:body.text};
+  const serviceToken='Bearer '+service;
+  const context=crmTurn?await rpc('fn_copilot_crm_turn_context',args,serviceToken):null;
+  // A short reply right after the assistant's own question answers that question. It is not
+  // the acceptance of an older registration card.
+  const answersAssistant=!!context&&repliesToAssistant({text:body.text,context});
+  const confirmation=body.route==='crm'&&!body.callback_data&&!answersAssistant&&isRegistrationAcceptance(body.text)
    ? await rpc('copilot_confirm_registration',{p_text:body.text},token) : null;
   if(confirmation){
    // A missing business/name is a real conversational answer, not an engine
@@ -71,9 +77,6 @@ Deno.serve(async req=>{
     ? {status:'completed',response:confirmation,code:null} : classifyDelivery(200,confirmation);
   }else{
   if(crmTurn){
-   const args={p_org:actor.organization_id,p_actor:actor.profile_id,p_id:receipt.id,p_text:body.text};
-   const serviceToken='Bearer '+service;
-   const context=await rpc('fn_copilot_crm_turn_context',args,serviceToken);
    if(context){
     const key=Deno.env.get('OPENAI_API_KEY');
     const serve=(answer:any)=>answer?.reply?.text?{status:'completed',response:answer,code:null}:classifyDelivery(200,answer);
@@ -107,7 +110,7 @@ Deno.serve(async req=>{
      const saved=await rpc('fn_copilot_apply_crm_turn',{...args,p_plan:plan},serviceToken);
      return reply({...saved,persisted:true,request_id:receipt.id});
     };
-    if(context.registration||context.registration_intent)result=await register();
+    if(!answersAssistant&&(context.registration||context.registration_intent))result=await register();
     if(!result&&context.crm_intent!==false){
      const written=await write();
      if(written)return written;
@@ -128,6 +131,8 @@ Deno.serve(async req=>{
        result=answered(await composeAssistantReply({key,text:body.text,context,results}));
       }catch(e){console.error('Copilot assistant lookup failed',e.status??e.name,e.message??'');}
      }else if(turn?.kind==='respuesta')result=answered(turn.reply);
+     // The original engine would read a bare «sí» as the acceptance of whatever it has open.
+     if(!result&&answersAssistant&&isBareAnswer(body.text))result=answered('No alcancé a entender a qué te refieres. Dímelo completo, por ejemplo: «reprograma la llamada de Diana para mañana a las 10».');
     }
    }
   }
