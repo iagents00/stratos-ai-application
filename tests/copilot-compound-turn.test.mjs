@@ -386,12 +386,13 @@ test('the assistant\'s turn is normalized before anything acts on it', async () 
   await assert.rejects(ask({ kind: 'otra', reply: '', lookups: [] }), /Invalid assistant turn/);
   assert.equal(cleanReply('## Agenda\n- **Flor** ✅ mañana\n* Marco\n\n\n\nListo 😀'), 'Agenda\n• Flor mañana\n• Marco\n\nListo');
   // Long histories and the draft's working data are trimmed before they reach the model.
-  const trimmed = assistantContext({ assistant: person, history: Array.from({ length: 30 }, (_, i) => ({ role: 'user', text: String(i).repeat(2000) })),
+  const trimmed = assistantContext({ assistant: { ...person, team: ['Cecilia', 'Luis'] }, history: Array.from({ length: 30 }, (_, i) => ({ role: 'user', text: String(i).repeat(2000) })),
     registration: { name: 'Elena', payload: { phone: '55' }, summary: 'Elena Prueba' }, business_lines: [{ label: 'Bienes raíces', stages: ['RS Reunión'] }] });
   assert.equal(trimmed.history.length, 12);
   assert.equal(trimmed.history[0].text.length, 700);
   assert.deepEqual(trimmed.registration, { name: 'Elena', summary: 'Elena Prueba' });
   assert.deepEqual(trimmed.business_lines, ['Bienes raíces']);
+  assert.deepEqual(trimmed.assistant.team, ['Cecilia', 'Luis']);
   assert.equal(engineOwnsTurn({ text: 'sí', context: { assistant: { ...person, last_reply_by: 'motor' }, history: [{ role: 'ai', text: 'Entendí 2 acciones. ¿Confirmas?' }] } }), true);
   assert.equal(engineOwnsTurn({ text: '¿Cuántos contactos tengo en reunión y quiénes son los más recientes de esta semana?', context: { assistant: { ...person, last_reply_by: 'motor' }, history: [{ role: 'ai', text: '¿Confirmas?' }] } }), false);
   assert.equal(engineOwnsTurn({ text: 'sí', context: { assistant: person, history: [{ role: 'ai', text: '¿Confirmas?' }] } }), false);
