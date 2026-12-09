@@ -37,6 +37,7 @@ import { isNativeApp } from "../../lib/native";
 import { useIsMobile } from "../../hooks/useViewport";
 import { useChatScroll } from "../../hooks/useChatScroll";
 import { mergeCopilotHistory } from "../../lib/copilot-history";
+import { announceLeadsChanged } from "../../lib/leads-catch-up";
 
 const SUGGESTIONS = [
   { label: "Mis clientes", text: "mis clientes" },
@@ -547,6 +548,10 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
       return;
     }
 
+    // Lo que el asistente diga que guardó tiene que verse ya en el pipeline,
+    // aunque el aviso en vivo se haya perdido en una reconexión del teléfono.
+    announceLeadsChanged();
+
     // Si el backend devolvió una respuesta directa, inyectarla al chat sin leer la DB
     // (la DB de stratos-prod puede tener viejos "No conozco esa acción" que taparían la respuesta real)
     if (r.reply) {
@@ -579,7 +584,7 @@ function Chat({ actorId, T, isLight, botUsername, onUnpaired, onBack, score, isM
       const envioAt = lastSendRef.current;
       const avisoId = `ai-sin-respuesta-${envioAt}`;
       [4000, 10000, 20000, 35000].forEach(ms => {
-        setTimeout(() => { if (mountedRef.current) reload({ merge: true }); }, ms);
+        setTimeout(() => { if (mountedRef.current) { reload({ merge: true }); announceLeadsChanged(); } }, ms);
       });
       setTimeout(() => {
         if (!mountedRef.current) return;
