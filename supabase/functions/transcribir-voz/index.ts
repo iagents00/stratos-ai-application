@@ -22,7 +22,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // COSTO — leer antes de subir el límite
 //
-// Se usa gpt-4o-mini-transcribe, el más barato de OpenAI para esto. Un dictado
+// Con OpenAI se usa gpt-transcribe (USD 0.0045 por minuto, dic-2026). Un dictado
 // típico del Copilot dura entre 5 y 20 segundos. El límite de tamaño de abajo
 // no es un capricho: sin él, un teléfono en un bolsillo puede mandar minutos de
 // ruido y pagarlos.
@@ -99,15 +99,16 @@ Deno.serve(async (req) => {
 
   const intentos: string[] = [];
 
-  /** Devuelve el texto, o lanza con un motivo legible. */
-  async function conOpenAI(): Promise<string> {
+  /** Una transcripción con un modelo de OpenAI. Devuelve el texto, o lanza con un motivo legible. */
+  async function transcribirOpenAI(modelo: string): Promise<string> {
     const envio = new FormData();
     envio.append("file", audio, nombre);
-    envio.append("model", "gpt-4o-mini-transcribe");
+    envio.append("model", modelo);
     // El idioma se fija: sin esto, un "sí" suelto se puede transcribir como
     // inglés y el asistente recibe una palabra que no existe en su vocabulario.
-    envio.append("language", "es");
-    envio.append("response_format", "json");
+    // gpt-transcribe recibe la lista «languages»; los modelos anteriores, «language».
+    if (modelo === "gpt-transcribe") envio.append("languages[]", "es");
+    else { envio.append("language", "es"); envio.append("response_format", "json"); }
 
     const r = await fetch("https://api.openai.com/v1/audio/transcriptions", {
       method: "POST",
@@ -118,10 +119,23 @@ Deno.serve(async (req) => {
     if (!r.ok) {
       const detalle = (await r.text()).slice(0, 220);
       const sinSaldo = detalle.includes("insufficient_quota") || detalle.includes("credit_balance_exhausted");
-      throw new Error((sinSaldo ? "sin_saldo" : "fallo") + ": openai " + r.status + " " + detalle);
+      throw new Error((sinSaldo ? "sin_saldo" : "fallo") + ": openai " + modelo + " " + r.status + " " + detalle);
     }
     const d = await r.json();
     return String(d?.text ?? "").trim();
+  }
+
+  // gpt-4o-mini-transcribe se apaga el 26-feb-2027. gpt-transcribe es su reemplazo;
+  // mientras el anterior exista, queda de respaldo si el nuevo rechaza la petición.
+  async function conOpenAI(): Promise<string> {
+    try {
+      return await transcribirOpenAI("gpt-transcribe");
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (msg.startsWith("sin_saldo")) throw e;
+      console.error("[transcribir-voz]", msg);
+      return await transcribirOpenAI("gpt-4o-mini-transcribe");
+    }
   }
 
   async function conEleven(): Promise<string> {
