@@ -55,6 +55,14 @@ on:
   push:
     branches: [main]
     paths: ['mobile/**', 'src/**', '.github/workflows/ios-testflight.yml']
+  # Red de seguridad diaria. Del 11-nov al 9-dic-2026 Apple bloqueó todas las
+  # compilaciones porque faltaba aceptar un acuerdo nuevo, y nadie se enteró:
+  # el iPhone se quedó un mes atrás de la web. Cada mañana esta corrida revisa
+  # si el iPhone quedó atrasado respecto de main (cambios en las mismas rutas
+  # de arriba desde la última compilación que sí llegó a TestFlight) y, si es
+  # así, vuelve a intentarlo. Si no hay nada nuevo, termina en segundos.
+  schedule:
+    - cron: '37 13 * * *'   # 7:37 a. m. en Cancún
   workflow_dispatch:
     inputs:
       marketing_version:
@@ -72,20 +80,50 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
+    outputs:
+      build: ${{ steps.behind.outputs.behind != 'false' }}
+      agreement: ${{ steps.access.outputs.agreement }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Solo la corrida diaria pregunta esto; un push o el botón manual siempre compilan.
+      - name: ¿El iPhone quedó atrasado respecto de main?
+        id: behind
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list --repo "${{ github.repository }}" --workflow ios-testflight.yml --status success --limit 1 --json headSha -q '.[0].headSha')
+          if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null \
+             && git diff --quiet "$last" HEAD -- mobile src .github/workflows/ios-testflight.yml; then
+            echo "El iPhone ya tiene lo último de main ($last). Nada que compilar."
+            echo "behind=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "El iPhone está atrasado (última compilación que llegó: ${last:-ninguna}). Se compila."
+            echo "behind=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.behind.outputs.behind != 'false'
         with:
           node-version: '24'
       - name: Comprobar el acceso a la aplicación iOS
+        id: access
+        if: steps.behind.outputs.behind != 'false'
         env:
           APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
           APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
           APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
-        run: node scripts/ops/appstore-testflight-preflight.mjs
+        run: |
+          set -o pipefail
+          if node scripts/ops/appstore-testflight-preflight.mjs 2>&1 | tee preflight.log; then exit 0; fi
+          if grep -q REQUIRED_AGREEMENTS preflight.log; then echo "agreement=true" >> "$GITHUB_OUTPUT"; fi
+          exit 1
 
   testflight:
     needs: app-store-access
+    if: needs.app-store-access.outputs.build == 'true'
     runs-on: macos-26
     timeout-minutes: 60
 
@@ -354,3 +392,59 @@ jobs:
             ${{ runner.temp }}/App.xcarchive
           retention-days: 7
           if-no-files-found: ignore
+
+  # Que un iPhone congelado nunca vuelva a pasar desapercibido: si la compilación
+  # falla se abre (o se actualiza) un aviso en GitHub, que llega por correo al
+  # dueño del repo, con el paso exacto para arreglarlo. Cuando una compilación
+  # vuelve a llegar a TestFlight, el aviso se cierra solo.
+  aviso:
+    needs: [app-store-access, testflight]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Abrir, actualizar o cerrar el aviso del iPhone
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ACCESS: ${{ needs.app-store-access.result }}
+          BUILD: ${{ needs.testflight.result }}
+          AGREEMENT: ${{ needs.app-store-access.outputs.agreement }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          LABEL=iphone-sin-actualizar
+          open_issue=$(gh issue list --label "$LABEL" --state open --limit 1 --json number -q '.[0].number')
+          if [ "$BUILD" = "success" ]; then
+            if [ -n "$open_issue" ]; then
+              gh issue close "$open_issue" --comment "Resuelto: una compilación nueva ya llegó a TestFlight ($RUN_URL). En el iPhone, abre TestFlight y actualiza Stratos AI (o deja activadas las actualizaciones automáticas)."
+            fi
+            exit 0
+          fi
+          if [ "$ACCESS" != "failure" ] && [ "$BUILD" != "failure" ]; then exit 0; fi
+          if [ "$AGREEMENT" = "true" ]; then
+            cause="Apple pide aceptar un acuerdo nuevo y, mientras no se acepte, rechaza todas las compilaciones."
+            fix="1. Entra con la cuenta dueña (Account Holder) a https://developer.apple.com/account y acepta el «Apple Developer Program License Agreement» si aparece el aviso.
+          2. Revisa también https://appstoreconnect.apple.com/business: ningún acuerdo debe decir «Pendiente» o «Vencido».
+          3. Listo. Al día siguiente la corrida automática de las 7:37 a. m. vuelve a compilar sola; para no esperar, corre el workflow «iOS TestFlight» a mano."
+          else
+            cause="La compilación del iPhone falló por otra razón técnica."
+            fix="Revisa el registro de la corrida para ver el paso que falló. La corrida automática de las 7:37 a. m. lo vuelve a intentar cada día."
+          fi
+          body="**La app de iPhone no está recibiendo los cambios nuevos.** $cause
+
+          Mientras esto siga así, lo que se publique en la web no llega a la app instalada en los iPhone.
+
+          **Cómo arreglarlo**
+          $fix
+
+          Corrida: $RUN_URL
+
+          @${{ github.repository_owner }}"
+          if [ -n "$open_issue" ]; then
+            gh issue comment "$open_issue" --body "Sigue fallando: $cause Corrida: $RUN_URL"
+          else
+            gh label create "$LABEL" --color D93F0B --description "La app de iPhone no se está actualizando en TestFlight" 2>/dev/null || true
+            gh issue create --title "La app de iPhone no se está actualizando (TestFlight)" --label "$LABEL" --body "$body"
+          fi

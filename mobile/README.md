@@ -168,9 +168,26 @@ GitHub ya traen Xcode, así que **no hace falta instalarlo en ninguna Mac** (son
 
 ### Cada release
 
-GitHub → Actions → **iOS TestFlight (Stratos AI móvil)** → Run workflow.
-Opcionalmente se escribe la versión visible (ej. `1.0.1`); si se deja vacío usa
-la del proyecto. Tarda ~20 min y App Store Connect procesa otros ~10-15.
+Es automático. Cada merge a `main` que toca `src/**` o `mobile/**` compila y
+sube a TestFlight. Además, todos los días a las 7:37 a. m. (Cancún) una corrida
+revisa si el iPhone quedó atrás de `main` y, si es así, vuelve a intentarlo.
+
+Si una compilación falla, el workflow abre un issue con la etiqueta
+`iphone-sin-actualizar`, que le llega por correo al dueño del repo, con el paso
+exacto para arreglarlo. El issue se cierra solo cuando una compilación vuelve a
+llegar. La causa más común es que Apple publicó un acuerdo nuevo
+(`REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED`). Solo el titular de la cuenta puede
+aceptarlo, en https://developer.apple.com/account y en
+https://appstoreconnect.apple.com/business. Así se perdió un mes de versiones
+entre el 11-nov y el 9-dic-2026.
+
+Para compilar a mano: GitHub → Actions → **iOS TestFlight (Stratos AI móvil)** →
+Run workflow. Opcionalmente se escribe la versión visible (ej. `1.0.1`); si se
+deja vacío usa la del proyecto. Tarda ~20 min y App Store Connect procesa otros
+~10-15.
+
+En el iPhone conviene abrir TestFlight → Stratos AI → activar **Actualizaciones
+automáticas**, para que cada versión nueva se instale sola.
 
 El workflow **valida el `.ipa` antes de subirlo** (`altool --validate-app`), así
 que si algo está mal falla con un mensaje claro en vez de a mitad del upload.
