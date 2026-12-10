@@ -33,7 +33,8 @@
  *   sola en la próxima navegación. Ver `main.jsx` → SERVICE WORKER.
  */
 
-const CACHE_VERSION = 'stratos-v486'; // v486: el Copilot no adivina la moneda y, si no ves a un cliente, te dice que reabras la app.
+const CACHE_VERSION = 'stratos-v487'; // v487: la app de iPhone ya no se queda congelada: corrida diaria de respaldo y aviso por correo si Apple bloquea la compilación.
+// const CACHE_VERSION = 'stratos-v486'; // v486: el Copilot no adivina la moneda y, si no ves a un cliente, te dice que reabras la app.
 // const CACHE_VERSION = 'stratos-v485'; // v485: EL PIPELINE SE PONE AL DÍA SOLO. Si la conexión en vivo del teléfono se corta (bloqueo, cambio de app, señal), al volver la app lee lo que cambió; también al abrir el CRM y cada vez que el Copilot contesta. Antes un cliente registrado por el Copilot no aparecía hasta recargar.
 // const CACHE_VERSION = 'stratos-v484'; // Copilot: gpt-5.4-mini (gpt-4.1 y gpt-4o-mini se apagan el 14-ene-2027) y dictado con gpt-transcribe.
 // const CACHE_VERSION = 'stratos-v424'; // v424: ficha de Google Play (textos + graficos de tienda)
