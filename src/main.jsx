@@ -1,6 +1,7 @@
 import { readEmailConfirmation } from "./lib/email-confirmation.js";
 const emailConfirmation = readEmailConfirmation(window.location, window.history);
 import { isPortfolioPath } from "./lib/portfolio-route.js";
+import { isConsentPath } from "./lib/oauth-consent.js";
 /**
  * main.jsx — Entry point de Stratos AI
  * ─────────────────────────────────────────────────────────────────────────────
@@ -53,6 +54,7 @@ const ManualMuebleria  = lazy(() => import("./landing/ManualMuebleria.jsx"));
 const Diagnostico      = lazy(() => import("./landing/Diagnostico.jsx"));
 const DukeLeadRouter   = lazy(() => import("./landing/DukeLeadRouter.jsx"));
 const OnboardingCallCenter = lazy(() => import("./landing/OnboardingCallCenter.jsx"));
+const OAuthConsent     = lazy(() => import("./landing/OAuthConsent.jsx"));
 import { CATEGORIES_TG, MANUAL_SECTIONS_TG, searchManualTG } from "./landing/manual-telegram-content";
 
 import "./index.css";
@@ -177,6 +179,10 @@ const isDiagnostico = matchPath(DIAGNOSTICO_PATHS) || isDiagnosticoView;
 const isDukeLeadRouter = matchPath(DUKE_LEAD_ROUTER_PATHS);
 const isOnboardingCC = matchPath(ONBOARDING_CC_PATHS);
 const isFunctionalities = matchPath(["/funcionalidades"]);
+// Autorizar un asistente de IA (Claude, ChatGPT) a usar la cuenta — destino del
+// servidor OAuth de Supabase Auth. NO es la app: queda fuera de ClientOrgGuard
+// para que la redirección por empresa no descarte el authorization_id.
+const isOAuthConsent = isConsentPath(pathname);
 
 // Landing personalizada para el CLIENTE FINAL — pública, sin login. El asesor
 // la genera en el Marketing Studio (Create) y comparte /p#d=<payload>. Todo va
@@ -206,7 +212,7 @@ const isLanding = !esAppNativa && !commonEntry && !isExplicitClient && (
   || (hostname === "127.0.0.1" && !params.has("app"))
 );
 
-const isApp = esAppNativa || (!isDentalDemo && !isPrivacy && !isDeletion && !isDelivery && !isManual && !isManualTG && !isManualMkt && !isManualNSG && !isManualLegacy && !isManualBrasa && !isManualGasil && !isManualMuebleria && !isDiagnostico && !isDukeLeadRouter && !isOnboardingCC && !isFunctionalities && !isPublicLanding && !isLanding);
+const isApp = esAppNativa || (!isDentalDemo && !isPrivacy && !isDeletion && !isDelivery && !isManual && !isManualTG && !isManualMkt && !isManualNSG && !isManualLegacy && !isManualBrasa && !isManualGasil && !isManualMuebleria && !isDiagnostico && !isDukeLeadRouter && !isOnboardingCC && !isFunctionalities && !isOAuthConsent && !isPublicLanding && !isLanding);
 
 // URL de la plataforma — usada por la landing para el CTA principal
 const APP_URL = LANDING_DOMAINS.includes(hostname) ? "https://app.getstratosai.com/login" : (import.meta.env.VITE_APP_URL || (window.location.origin + "/login"));
@@ -333,6 +339,8 @@ createRoot(document.getElementById("root")).render(
             <Suspense fallback={null}>
             {isPublicLanding
               ? <PublicLanding />
+              : isOAuthConsent
+              ? <OAuthConsent />
               : isPrivacy
               ? <PrivacyPolicy />
               : isDeletion

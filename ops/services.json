@@ -117,6 +117,24 @@
       "recovery": "Desplegar función concreta con proyecto explícito y secretos existentes; Vercel no despliega estas funciones"
     },
     {
+      "id": "ai-connector",
+      "ownerRole": "Administrador Supabase",
+      "entrypoints": [
+        "supabase/functions/stratos-mcp/index.ts",
+        "supabase/functions/stratos-mcp/tools.mjs",
+        "src/landing/OAuthConsent.jsx",
+        "src/lib/oauth-consent.js",
+        "vercel.json"
+      ],
+      "dependsOn": [
+        "auth",
+        "data",
+        "web"
+      ],
+      "runbook": "docs/operacion/CONECTOR-IA.md",
+      "recovery": "Desactivar el servidor OAuth en Supabase Auth o eliminar la función stratos-mcp; no afecta al inicio de sesión ni a los datos de la app"
+    },
+    {
       "id": "push",
       "ownerRole": "Responsable móvil e integraciones",
       "entrypoints": [

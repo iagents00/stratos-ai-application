@@ -192,9 +192,9 @@ casa; por eso mismo son los que más cuidado piden.
 
 | Archivo | Archivos que lo importan |
 |---|---|
-| `design-system/tokens.js` | **98** |
-| `lib/supabase.js` | **46** |
-| `hooks/useAuth.js` | **38** |
+| `design-system/tokens.js` | **99** |
+| `lib/supabase.js` | **47** |
+| `hooks/useAuth.js` | **39** |
 | `hooks/useViewport.js` | **30** |
 | `hooks/useClient.js` | **20** |
 | `guest/native.js` | **20** |

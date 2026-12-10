@@ -6,7 +6,7 @@
 >
 > ¿Buscás un botón o un texto y no está acá? `npm run buscar "texto"`
 
-**321 archivos · 88.673 líneas**
+**323 archivos · 88.911 líneas**
 
 ---
 
@@ -75,7 +75,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 
 | Archivo | Líneas | Qué hace |
 |---|---|---|
-| `main.jsx` | 443 | _sin describir_ |
+| `main.jsx` | 451 | _sin describir_ |
 | `index.css` | 278 | _sin describir_ |
 | `mobile-perf.css` | 121 | _sin describir_ |
 | `pagina-solo-web.jsx` | 47 | _sin describir_ |
@@ -467,6 +467,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | `ManualBrasa.jsx` | 235 | _sin describir_ |
 | `ManualMuebleria.jsx` | 224 | _sin describir_ |
 | `Functionalities.css` | 203 | _sin describir_ |
+| `OAuthConsent.jsx` | 193 | Autorizar un asistente de IA (Claude, ChatGPT…) a usar Stratos. |
 | `ManualCRM.css` | 182 | _sin describir_ |
 | `ManualCRM.jsx` | 126 | _sin describir_ |
 | `HeroFlowBackdrop.jsx` | 119 | _sin describir_ |
@@ -541,6 +542,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | `rails-store.js` | 51 | _sin describir_ |
 | `financial-data.js` | 41 | _sin describir_ |
 | `password-change.js` | 39 | Change only the authenticated user's password; never trust a cached UI identity. |
+| `oauth-consent.js` | 37 | _sin describir_ |
 | `copilot-demo.js` | 36 | Demo messages are local examples; they never claim to write to a real account. |
 | `copilot-reminders.js` | 36 | _sin describir_ |
 | `read-all-rows.js` | 36 | _sin describir_ |
@@ -767,7 +769,7 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Cargando clientes… | `src/app/features/Admin/PlatformCompanyCRM.jsx:252` |
 | Cargando conversación… | `src/app/views/Copilot.jsx:1200` |
 | Cargando conversaciones… | `src/app/views/WhatsApp.jsx:263` |
-| Cargando demo dental… | `src/main.jsx:324` |
+| Cargando demo dental… | `src/main.jsx:330` |
 | Cargando el catálogo de tu empresa… | `src/app/views/LandingPages/CreateWorkspace.jsx:46` |
 | Cargando el plan… | `src/app/views/PlanSemanal.jsx:369` |
 | Cargando el tablero… | `src/app/views/ComandoOps.jsx:127` |
@@ -862,9 +864,9 @@ hacen. Agregarles un bloque `/** ... */` arriba los hace aparecer solos acá.
 - `src/dental-demo/clinical-demo-workspace.css` (496 líneas)
 - `src/app/views/ZoomControl/Resumen.jsx` (490 líneas)
 - `src/app/views/CuentasCobro.jsx` (463 líneas)
+- `src/main.jsx` (451 líneas)
 - `src/dental-demo/ClinicalDemoWorkspace.jsx` (445 líneas)
 - `src/app/views/FinanzasAdmin.jsx` (443 líneas)
-- `src/main.jsx` (443 líneas)
 - `src/clients/gasil/config.js` (422 líneas)
 - `src/app/features/Projects/ProjectWorkspace.jsx` (408 líneas)
 - `src/app/features/Admin/PipelineConfiguratorAdmin.jsx` (394 líneas)

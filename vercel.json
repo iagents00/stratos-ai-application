@@ -16,6 +16,18 @@
       "destination": "/api/og-landing?code=:code"
     },
     {
+      "source": "/mcp",
+      "destination": "https://glulgyhkrqpykxmujodb.supabase.co/functions/v1/stratos-mcp?h=app"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/mcp",
+      "destination": "https://glulgyhkrqpykxmujodb.supabase.co/functions/v1/stratos-mcp/.well-known/oauth-protected-resource?h=app"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "https://glulgyhkrqpykxmujodb.supabase.co/functions/v1/stratos-mcp/.well-known/oauth-protected-resource?h=app"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
