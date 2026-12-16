@@ -6,7 +6,7 @@
 >
 > ¿Buscás un botón o un texto y no está acá? `npm run buscar "texto"`
 
-**321 archivos · 88.673 líneas**
+**321 archivos · 88.746 líneas**
 
 ---
 
@@ -99,7 +99,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | `Chat.jsx` | 182 | _sin describir_ |
 | `EstadoAvisos.jsx` | 162 | _sin describir_ |
 | `DynamicIsland.jsx` | 153 | _sin describir_ |
-| `CopilotCapabilities.jsx` | 131 | _sin describir_ |
+| `CopilotCapabilities.jsx` | 137 | _sin describir_ |
 | `CopilotMark.jsx` | 115 | _sin describir_ |
 | `IAOSIsland.jsx` | 90 | Indicador IAOS en el header — muestra métricas animadas del pipeline. |
 | `Logo.jsx` | 87 | Logos SVG de Stratos AI. |
@@ -116,7 +116,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | Archivo | Líneas | Qué hace |
 |---|---|---|
 | `navigation.js` | 454 | Configuración de navegación y permisos por módulo. |
-| `intelFeatures.js` | 211 | _sin describir_ |
+| `intelFeatures.js` | 222 | _sin describir_ |
 | `pipeline.js` | 151 | _sin describir_ |
 | `areas.js` | 97 | _sin describir_ |
 | `intelNotifs.js` | 86 | Construye las notificaciones REALES del Centro de Inteligencia a partir de los |
@@ -142,7 +142,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 
 | Archivo | Líneas | Qué hace |
 |---|---|---|
-| `index.jsx` | 2359 | _sin describir_ |
+| `index.jsx` | 2371 | _sin describir_ |
 | `Rails.css` | 832 | _sin describir_ |
 | `AdminPanel.jsx` | 646 | Panel de gestión de usuarios (Super Admin y Admin). |
 | `index.jsx` | 487 | Panel de chat con Agente Stratos AI. |
@@ -449,7 +449,7 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 
 | Archivo | Líneas | Qué hace |
 |---|---|---|
-| `manual-content.js` | 2958 | Manual público de Stratos. Contenido revisado el 23 de noviembre de 2026. |
+| `manual-content.js` | 3000 | Manual público de Stratos. Contenido revisado el 23 de noviembre de 2026. |
 | `PrivacyPolicy.jsx` | 1222 | _sin describir_ |
 | `ManualMarketing.jsx` | 1026 | _sin describir_ |
 | `Diagnostico.jsx` | 974 | _sin describir_ |
@@ -547,8 +547,8 @@ Lo que ves en el menú lateral, y el archivo que lo dibuja.
 | `copilot-history.js` | 34 | _sin describir_ |
 | `app-review-access.native.js` | 32 | _sin describir_ |
 | `service-errors.js` | 32 | _sin describir_ |
+| `copilot-delivery.js` | 29 | _sin describir_ |
 | `copilot-profile.js` | 29 | A failed profile lookup is not evidence that Copilot is disabled. |
-| `copilot-delivery.js` | 27 | _sin describir_ |
 | `company-drive.js` | 24 | _sin describir_ |
 | `rails-gestion.js` | 24 | Valida el borrador una vez; un envío incierto se reintenta sin alterar su payload. |
 | `auth-events.js` | 22 | _sin describir_ |
@@ -662,7 +662,7 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Agente preparando el informe. | `src/app/features/Projects/ProjectWorkspace.jsx:143` |
 | Agente Stratos | `src/app/components/Chat.jsx:60` |
 | Agrega un teléfono…  +1 555 … | `src/app/views/CRM/components.jsx:1309` |
-| Agregar | `src/app/features/MetaPanel/index.jsx:1377` |
+| Agregar | `src/app/features/MetaPanel/index.jsx:1389` |
 | Agregar actividad | `src/app/features/Projects/ProjectWeekPlanner.jsx:199` |
 | Agregar etapa | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:333` |
 | Agregar otro | `src/app/views/Marketing.jsx:2521` |
@@ -696,17 +696,17 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Arrastra para cambiar la prioridad | `src/app/views/Marketing.jsx:2243` |
 | Asesor | `src/app/features/Admin/PlatformCompanyCRM.jsx:249` |
 | Asesor: | `src/app/features/Admin/PlatformCompanyCRM.jsx:253` |
-| Así te ayuda a operar | `src/app/components/CopilotCapabilities.jsx:117` |
+| Así te ayuda a operar | `src/app/components/CopilotCapabilities.jsx:123` |
 | Asignar a | `src/app/features/Admin/WhatsAppOnboardingAdmin.jsx:268` |
-| Asignar a un asesor | `src/app/features/MetaPanel/index.jsx:1013` |
+| Asignar a un asesor | `src/app/features/MetaPanel/index.jsx:1025` |
 | Asignar a… | `src/app/views/Marketing.jsx:870` |
-| Asignar responsable | `src/app/features/MetaPanel/index.jsx:1002` |
+| Asignar responsable | `src/app/features/MetaPanel/index.jsx:1014` |
 | Asistió (sem.) | `src/app/views/ZoomControl/Resumen.jsx:421` |
 | Atención Inmediata | `src/app/views/Dash.jsx:235` |
 | Atrás | `src/app/views/LandingPages/CreateWorkspace.jsx:64` |
 | Auditoría de preparación | `src/dental-demo/ClinicalDemoApp.jsx:756` |
 | Aún no configuras un correo de recuperación. | `src/app/views/Profile.jsx:406` |
-| Aún no hay documentos | `src/app/features/MetaPanel/index.jsx:1880` |
+| Aún no hay documentos | `src/app/features/MetaPanel/index.jsx:1892` |
 | Aún no hay usuarios activos. | `src/app/features/Admin/CajaPermissionsAdmin.jsx:127` |
 | Autor del hito | `src/app/views/CRM/ZoomBoard.jsx:244` |
 | Badge | `src/app/views/LandingPages/index.jsx:665` |
@@ -748,11 +748,11 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Cambiar cuánto gana | `src/app/views/Nomina.jsx:180` |
 | Cambiar el estatus | `src/app/views/Marketing.jsx:1582` |
 | Cambiar etapa | `src/app/views/CRM/components.jsx:281` |
-| Cambiar fecha | `src/app/features/MetaPanel/index.jsx:1256` |
+| Cambiar fecha | `src/app/features/MetaPanel/index.jsx:1268` |
 | Cambiar la etapa del lead | `src/app/views/WhatsApp.jsx:503` |
 | Cambiar orden de las tarjetas de prioridad | `src/app/views/CRM/index.jsx:2700` |
 | Cambiar posición de prioridad | `src/app/views/CRM/index.jsx:2861` |
-| Cambiar prioridad | `src/app/features/MetaPanel/index.jsx:1553` |
+| Cambiar prioridad | `src/app/features/MetaPanel/index.jsx:1565` |
 | Cambios sin guardar | `src/app/features/Admin/PipelineConfiguratorAdmin.jsx:319` |
 | Campañas Recientes | `src/app/views/LandingPages/index.jsx:1258` |
 | Campo requerido | `src/app/views/LandingPages/index.jsx:644` |
@@ -802,11 +802,11 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Cerrar editor de usuario | `src/app/features/Admin/PlatformUsersAdmin.jsx:128` |
 | Cerrar ficha del cliente | `src/app/features/Admin/PlatformCompanyCRM.jsx:227` |
 | Cerrar formulario | `src/app/views/CRM/index.jsx:3316` |
-| Cerrar guía de funciones | `src/app/components/CopilotCapabilities.jsx:120` |
+| Cerrar guía de funciones | `src/app/components/CopilotCapabilities.jsx:126` |
 | Cerrar menú | `src/app/components/MobileHeaderMenu.jsx:52` |
 | Cerrar navegación | `src/app/features/Admin/PlatformAdminConsole.jsx:253` |
 | Cerrar sesión | `src/app/App.jsx:2205` |
-| Cerrar Space | `src/app/features/MetaPanel/index.jsx:751` |
+| Cerrar Space | `src/app/features/MetaPanel/index.jsx:763` |
 | Cerrar vista previa | `src/app/views/LandingPages/LandingPagePreview.jsx:152` |
 | Certificación de tu cuenta Huli | `src/dental-demo/ClinicalReadiness.jsx:199` |
 | Chats | `src/app/views/WhatsApp.jsx:633` |
@@ -817,7 +817,7 @@ dice "cambiá el botón que dice X" y no sabés por dónde empezar.
 | Citas demo | `src/dental-demo/DentalDemo.jsx:48` |
 | Clave privada del perfil | `src/dental-demo/ClinicalProfile.jsx:13` |
 | Click para agendar fecha/hora de la cita | `src/app/views/CRM/index.jsx:4728` |
-| Click para editar | `src/app/features/MetaPanel/index.jsx:405` |
+| Click para editar | `src/app/features/MetaPanel/index.jsx:417` |
 | Click para escribir el número directamente | `src/app/views/CRM/components.jsx:699` |
 | Cliente | `src/app/features/Admin/PlatformCompanyCRM.jsx:251` |
 | Clínica Dental · Demo | `src/dental-demo/DentalProfile.jsx:11` |
@@ -835,7 +835,7 @@ hacen. Agregarles un bloque `/** ... */` arriba los hace aparecer solos acá.
 - `src/app/views/CRM/index.jsx` (6765 líneas)
 - `src/app/App.jsx` (3462 líneas)
 - `src/app/views/Marketing.jsx` (3084 líneas)
-- `src/app/features/MetaPanel/index.jsx` (2359 líneas)
+- `src/app/features/MetaPanel/index.jsx` (2371 líneas)
 - `src/app/views/Copilot.jsx` (2062 líneas)
 - `src/landing/PrivacyPolicy.jsx` (1222 líneas)
 - `src/landing/ManualMarketing.jsx` (1026 líneas)
@@ -901,8 +901,8 @@ hacen. Agregarles un bloque `/** ... */` arriba los hace aparecer solos acá.
 - `src/app/views/ProductividadTab.jsx` (225 líneas)
 - `src/app/features/Admin/PlatformAdminConsole.css` (224 líneas)
 - `src/landing/ManualMuebleria.jsx` (224 líneas)
+- `src/app/constants/intelFeatures.js` (222 líneas)
 - `src/lib/organize-notes.js` (220 líneas)
-- `src/app/constants/intelFeatures.js` (211 líneas)
 - `src/app/views/CRM/zoom-metrics.js` (210 líneas)
 - `src/landing/Functionalities.css` (203 líneas)
 - `src/hooks/useZoomAgendados.js` (202 líneas)
@@ -936,8 +936,8 @@ hacen. Agregarles un bloque `/** ... */` arriba los hace aparecer solos acá.
 - `src/app/views/ISpaceBoard.jsx` (148 líneas)
 - `src/app/views/CRM/ScheduledCallBadge.jsx` (144 líneas)
 - `src/clients/brasa-y-piedra/config.js` (140 líneas)
+- `src/app/components/CopilotCapabilities.jsx` (137 líneas)
 - `src/lib/push-ios.js` (133 líneas)
-- `src/app/components/CopilotCapabilities.jsx` (131 líneas)
 - `src/app/features/Projects/useWeekDictation.js` (131 líneas)
 - `src/landing/ManualCRM.jsx` (126 líneas)
 - `src/lib/iagents-actions.js` (126 líneas)

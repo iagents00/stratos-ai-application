@@ -8,6 +8,7 @@ import { planRegistrationTurn, registrationArgs } from '../supabase/functions/co
 import { MODELS, modelRequest } from '../supabase/functions/copilot-deliver/model.mjs';
 import { cleanActionText } from '../supabase/functions/copilot-deliver/action-text.mjs';
 import { planAssistantTurn, composeAssistantReply, engineOwnsTurn, repliesToAssistant, cleanReply, assistantContext } from '../supabase/functions/copilot-deliver/assistant-turn.mjs';
+import { wantsDayPlan, planDayTurn } from '../supabase/functions/copilot-deliver/plan-turn.mjs';
 import { routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer } from '../supabase/functions/copilot-deliver/delivery.mjs';
 
 const dictation = 'Me llegó Nicolás barrón o algo así. Es de California y busca second home o unidad de negocio. Quiere viajar al Caribe en marzo o abril. Presupuesto 400 mil dólares, 30% de enganche. Agenda el Zoom el lunes a las 12 de California, tres de la tarde en Cancún. Recuérdame un día antes y una hora antes. Pásalo al siguiente ciclo, guárdame el Discovery. Busca villas de tres recámaras o un departamento cerca de la playa. Hay que mandar la liga de Zoom.';
@@ -29,7 +30,7 @@ test('voice transcription and typed input reach the same structured CRM path wit
   const actor = { organization_id: '00000000-0000-0000-0000-000000000001', profile_id: 'own-user', chat_id: -1, crm_context_enabled: true };
   const requestId = '30000000-0000-4000-8000-000000000001';
   runInNewContext(stripTypeScriptTypes(source), {
-    routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer, repliesToAssistant, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
+    routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer, repliesToAssistant, wantsDayPlan, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
     planCrmTurn: (args) => planCrmTurn({ ...args, now: new Date('2026-12-05T17:30:00Z'), fetcher: async (url, options) => {
       assert.equal(url, 'https://api.openai.com/v1/responses');
       const body = JSON.parse(options.body);
@@ -96,7 +97,7 @@ test('a lost write response recovers the authenticated receipt without replaying
   const requestId = '30000000-0000-4000-8000-000000000001';
   const saved = { ok: true, reply: { text: 'Guardé la nota y el recordatorio.' } };
   runInNewContext(stripTypeScriptTypes(source), {
-    routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer, repliesToAssistant, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
+    routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer, repliesToAssistant, wantsDayPlan, planRegistrationTurn, registrationArgs, Response, AbortSignal, console,
     planCrmTurn: async () => plan,
     Deno: { env: { get: k => ({ SB_URL: 'https://db.invalid', SB_ANON_KEY: 'public', SB_SERVICE_ROLE_KEY: 'service', OPENAI_API_KEY: 'mock-key' }[k]) }, serve: h => { handler = h; } },
     fetch: async (url, options) => {
@@ -129,7 +130,7 @@ const emptyPlan = { intent: 'other', new_person: false, name: '', phone: '', ema
   budget_amount: 0, budget_currency: '', no_budget: false, notes: '', next_action: '', pending: '', time_for: '', local_time: '', timezone: '', in_minutes: 0 };
 const elenaDraft = { name: 'Elena Prueba', payload: { name: 'Elena Prueba', phone: '5500001234', stage: 'RS Contactado' } };
 
-async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers = {}, model = [] }) {
+async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers = {}, model = [], now, timezone }) {
   const source = readFileSync('supabase/functions/copilot-deliver/index.ts', 'utf8').replace(/^import .*;\r?\n/gm, '');
   let handler;
   const calls = [];
@@ -143,13 +144,14 @@ async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers
   };
   const quiet = async () => {};
   runInNewContext(stripTypeScriptTypes(source), {
-    routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer, repliesToAssistant, registrationArgs, Response, AbortSignal, setTimeout, clearTimeout,
+    routes, classifyDelivery, failure, isRegistrationAcceptance, isBareAnswer, repliesToAssistant, wantsDayPlan, registrationArgs, Response, AbortSignal, setTimeout, clearTimeout,
     console: { error() {}, warn() {} },
     planRegistrationTurn: async () => { planners.push('registro'); if (registrationPlan instanceof Error) throw registrationPlan; return { ...emptyPlan, ...registrationPlan }; },
     planCrmTurn: async () => { planners.push('crm'); if (crmPlan instanceof Error) throw crmPlan; return crmPlan; },
     planAssistantTurn: args => planAssistantTurn({ ...args, fetcher, wait: quiet }),
     composeAssistantReply: args => composeAssistantReply({ ...args, fetcher, wait: quiet }),
     engineOwnsTurn,
+    planDayTurn: args => planDayTurn({ ...args, now, fetcher, wait: quiet }),
     Deno: { env: { get: k => ({ SB_URL: 'https://db.invalid', SB_ANON_KEY: 'public', SB_SERVICE_ROLE_KEY: 'service', OPENAI_API_KEY: 'mock-key' }[k]) }, serve: h => { handler = h; } },
     fetch: async (url, options) => {
       const method = url.split('/').at(-1);
@@ -165,7 +167,7 @@ async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers
     },
   });
   const response = await handler({ method: 'POST', headers: new Headers({ Authorization: 'Bearer user' }),
-    json: async () => ({ route: 'crm', chat_id: actor.chat_id, request_id: '30000000-0000-4000-8000-000000000003', text }) });
+    json: async () => ({ route: 'crm', chat_id: actor.chat_id, request_id: '30000000-0000-4000-8000-000000000003', text, timezone }) });
   return { calls, asked, planners, body: await response.json(), call: name => calls.find(c => c.method === name) };
 }
 
@@ -550,4 +552,51 @@ test('«why is it not in the pipeline» is checked in the CRM and answered with 
   assert.match(turn.asked[0].instructions, /Nunca contestes que no tienes acceso al pipeline/);
   assert.match(turn.asked[1].instructions, /cierre la app por completo y la vuelva a abrir/);
   assert.match(turn.asked[1].instructions, /nunca menciones «resultados»/);
+});
+
+const dayPlan = { intent: 'plan', mode: 'new', date: '', removed: [], relayout: false, day_start: '', minutes_min: 60, minutes_max: 80, timezone: '', clarification: '',
+  activities: [{ text: 'Levantarme y alistarme' }, { text: 'Reunión con Mario' }, { text: 'Ir con mi papá', start: '17:00' }].map(item => ({ position: 0, date: '2026-12-16', start: '', end: '', minutes: 0, remind_before: -1, ...item })) };
+const planTime = new Date('2026-12-16T07:47:00Z');
+
+test('organizing one\'s own day is saved by the planner and never reaches the tool that asks for whom', async () => {
+  const done = { ok: true, source: 'assistant', day_plan: true, reply: { text: 'Organicé tu miércoles 16 de diciembre (hora del Pacífico):', inline_keyboard: [] } };
+  const text = 'Organízame el día de mañana, levantarme, reunirme con Mario y después ir con mi papá a las cinco de la tarde';
+  const turn = await runTurn({ text, context: { ...unrecognized, crm_intent: true, registration_intent: true }, model: [dayPlan], now: planTime, timezone: 'America/Los_Angeles',
+    answers: { fn_copilot_day_plan: [], fn_copilot_apply_day_plan: done } });
+  const applied = turn.call('fn_copilot_apply_day_plan');
+  assert.equal(applied.token, 'Bearer service');
+  assert.equal(applied.args.p_actor, 'own-user');
+  assert.equal(applied.args.p_text, text);
+  assert.equal(applied.args.p_plan.zone, 'America/Los_Angeles');
+  assert.deepEqual(applied.args.p_plan.items.map(item => item.local), ['2026-12-16T07:00', '2026-12-16T08:20', '2026-12-16T17:00']);
+  assert.equal(turn.body.reply.text, done.reply.text);
+  assert.equal(turn.body.persisted, true);
+  assert.deepEqual(turn.planners, []);
+  for (const method of ['copilot-transcribe', 'fn_copilot_apply_crm_turn', 'bot_stage_create_lead', 'fn_copilot_delivery_finish']) assert.equal(turn.call(method), undefined, method);
+});
+
+test('the assistant also sends a day to the planner, and a planner that finds another topic gives the turn back', async () => {
+  const done = { ok: true, source: 'assistant', day_plan: true, reply: { text: 'Organicé tu día.', inline_keyboard: [] } };
+  const chosen = await runTurn({ text: 'Mañana tengo gym, banco y comida con Ana, ayúdame', context: unrecognized, model: [says('plan'), dayPlan], now: planTime, answers: { fn_copilot_day_plan: [], fn_copilot_apply_day_plan: done } });
+  assert.equal(chosen.body.reply.text, 'Organicé tu día.');
+  // The account's zone is used when an installed app does not send the phone's.
+  assert.equal(chosen.call('fn_copilot_apply_day_plan').args.p_plan.zone, 'America/Cancun');
+  const afterPlan = { ...unrecognized, history: [{ role: 'user', text: 'organiza mi día' }, { role: 'ai', text: 'Organicé tu miércoles 16 de diciembre (hora de Cancún):' }], assistant: { ...person, last_reply_by: 'assistant' } };
+  const thanks = await runTurn({ text: 'gracias', context: afterPlan, model: [{ ...dayPlan, intent: 'other', activities: [] }, says('respuesta', 'De nada.')], now: planTime, answers: { fn_copilot_day_plan: [] } });
+  assert.equal(thanks.body.reply.text, 'De nada.');
+  assert.deepEqual(thanks.asked[1].input.ya_intentado, ['plan']);
+  assert.equal(thanks.call('fn_copilot_apply_day_plan'), undefined);
+  const nothing = await runTurn({ text: 'Organízame el día', context: unrecognized, model: [{ ...dayPlan, activities: [] }], now: planTime, answers: { fn_copilot_day_plan: [] } });
+  assert.match(nothing.body.reply.text, /¿Qué actividades quieres que acomode en tu día\?/);
+  assert.equal(nothing.call('fn_copilot_delivery_finish').args.p_response.source, 'assistant');
+});
+
+test('if the planner is down the person hears that nothing was saved, and a company without the assistant is unchanged', async () => {
+  const down = await runTurn({ text: 'Organízame el día: gym y banco', context: unrecognized, model: [{}, {}], now: planTime, answers: { fn_copilot_day_plan: [] } });
+  assert.match(down.body.reply.text, /No guardé ni cambié nada/);
+  assert.equal(down.call('copilot-transcribe'), undefined);
+  assert.equal(down.call('fn_copilot_apply_day_plan'), undefined);
+  const off = await runTurn({ text: 'Organízame el día: gym y banco', context: { crm_intent: false, registration_intent: false }, model: [dayPlan] });
+  assert.ok(off.call('copilot-transcribe'));
+  assert.equal(off.asked.length, 0);
 });

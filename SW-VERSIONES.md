@@ -1,3 +1,7 @@
+## v488 — 16-dic-2026
+
+El Copilot organiza el día. «Organízame el día de mañana: …» ya no pregunta para quién registrar: reparte las actividades por horas, respeta las horas fijas, guarda cada una en Mi Espacio y deja un aviso por actividad, que se cancela si la completas, la borras o cambia de hora. Se ajusta hablando («empieza a las 8», «quita la última»). La app envía la zona horaria del teléfono y Mi Espacio ya no muestra marcas internas como descripción.
+
 ## v471 — 12-nov-2026
 
 Soporte puede completar la conexión de cada número ya vinculado en Infobip y comprobar un lead real, su empresa y su asesor. Los reintentos reutilizan el proceso y las reglas del mismo número; las conexiones protegidas no se sustituyen.

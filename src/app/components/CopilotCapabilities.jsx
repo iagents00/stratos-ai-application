@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Mic, FileText, Video, MapPin, GitBranch, Search, BarChart3, Bell, BookOpen, Sparkles, Zap, Gauge, UsersRound, ChevronRight, Check, X } from "lucide-react";
+import { Mic, FileText, Video, MapPin, GitBranch, Search, BarChart3, Bell, BookOpen, CalendarClock, Sparkles, Zap, Gauge, UsersRound, ChevronRight, Check, X } from "lucide-react";
 import { font, fontDisp } from "../../design-system/tokens";
 import { INTEL_FEATURES } from "../constants/intelFeatures";
 const FEATURE_ICONS = {
   Mic, FileText, Video, MapPin, GitBranch, Search,
-  BarChart3, Bell, BookOpen, Sparkles, Zap, Gauge, UsersRound,
+  BarChart3, Bell, BookOpen, CalendarClock, Sparkles, Zap, Gauge, UsersRound,
 };
 
 const FEATURE_PROMPTS = {
@@ -15,6 +15,7 @@ const FEATURE_PROMPTS = {
   "mover-etapa": "Mueve a [cliente] a la etapa ",
   "buscar-ficha": "Busca la ficha de ",
   kpis: "Muéstrame mis KPIs y cómo voy esta semana",
+  "organizar-dia": "Organízame el día de mañana: ",
   recordatorio: "Recuérdame ",
 };
 
@@ -47,6 +48,11 @@ const COPILOT_GUIDE_STEPS = {
   kpis: [
     "Pregunta por tus KPIs, tu pipeline o tu avance de la semana.",
     "El Copilot calcula la respuesta con los datos que tu usuario puede consultar.",
+  ],
+  "organizar-dia": [
+    "Dicta todas tus actividades juntas y las horas que ya tengas fijas.",
+    "Cada una queda en Mi Espacio a su hora, con su aviso.",
+    "Para ajustarlo, escribe por ejemplo: empieza a las 8, o quita la última.",
   ],
   recordatorio: [
     "Indica qué necesitas recordar y cuándo: fecha, hora o plazo relativo.",
