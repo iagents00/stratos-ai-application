@@ -69,6 +69,29 @@ Deno.serve(async req=>{
   const args={p_org:actor.organization_id,p_actor:actor.profile_id,p_id:receipt.id,p_text:body.text};
   const serviceToken='Bearer '+service;
   const context=crmTurn?await rpc('fn_copilot_crm_turn_context',args,serviceToken):null;
+  const answered=(text:string)=>({status:'completed',response:{ok:true,source:'assistant',reply:{text,inline_keyboard:[]}},code:null});
+  // Organizing the person's own day. The engine has no tool for it: it asked «¿para quién registro…?»
+  // about a list the person had dictated for themselves.
+  const organize=async(dayContext:any,tried:string[])=>{
+   tried.push('plan');
+   const key=Deno.env.get('OPENAI_API_KEY');
+   if(!key)return null;
+   let turn:any=null;
+   try{
+    const saved=await rpc('fn_copilot_day_plan',{p_org:actor.organization_id,p_actor:actor.profile_id,p_id:receipt.id},serviceToken);
+    turn=await planDayTurn({key,text:body.text,context:dayContext,saved,timezone:body.timezone});
+   }
+   catch(e:any){
+    console.error('Copilot day planner failed',e.status??e.name,e.code??'');
+    // Nothing was saved, and no other flow can do this: say so instead of asking something unrelated.
+    return {failed:true,result:failure(e?.quota===true?'provider_quota':'planner_unavailable',true)};
+   }
+   if(!turn)return null;
+   if(turn.question)return {question:true,result:answered(turn.question)};
+   // This RPC commits the activities, their reminders and the reply together.
+   const done=await rpc('fn_copilot_apply_day_plan',{...args,p_plan:turn.schedule},serviceToken);
+   return {response:reply({...done,persisted:true,request_id:receipt.id})};
+  };
   // A short reply right after the assistant's own question answers that question. It is not
   // the acceptance of an older registration card.
   const answersAssistant=!!context&&repliesToAssistant({text:body.text,context});
@@ -83,7 +106,6 @@ Deno.serve(async req=>{
   if(crmTurn){
    if(context){
     const key=Deno.env.get('OPENAI_API_KEY');
-    const answered=(text:string)=>({status:'completed',response:{ok:true,source:'assistant',reply:{text,inline_keyboard:[]}},code:null});
     const serve=(answer:any)=>answer?.reply?.text?{status:'completed',response:answer,code:null}:classifyDelivery(200,answer);
     // The interpreters keep the context they were tuned with; the assistant's own data stays apart.
     const {assistant,...plannerContext}=context;
@@ -117,27 +139,8 @@ Deno.serve(async req=>{
      const saved=await rpc('fn_copilot_apply_crm_turn',{...args,p_plan:plan},serviceToken);
      return reply({...saved,persisted:true,request_id:receipt.id});
     };
-    // Organizing the person's own day. The engine has no tool for it: it asked «¿para quién registro…?»
-    // about a list the person had dictated for themselves.
-    const organize=async()=>{
-     tried.push('plan');
-     if(!key)return null;
-     const saved=await rpc('fn_copilot_day_plan',{p_org:actor.organization_id,p_actor:actor.profile_id,p_id:receipt.id},serviceToken);
-     let turn:any=null;
-     try{turn=await planDayTurn({key,text:body.text,context:plannerContext,saved,timezone:body.timezone});}
-     catch(e:any){
-      console.error('Copilot day planner failed',e.status??e.name,e.code??'');
-      // Nothing was saved, and no other flow can do this: say so instead of asking something unrelated.
-      return {result:failure(e?.quota===true?'provider_quota':'planner_unavailable',true)};
-     }
-     if(!turn)return null;
-     if(turn.question)return {result:answered(turn.question)};
-     // This RPC commits the activities, their reminders and the reply together.
-     const done=await rpc('fn_copilot_apply_day_plan',{...args,p_plan:turn.schedule},serviceToken);
-     return {response:reply({...done,persisted:true,request_id:receipt.id})};
-    };
     if(assistant&&wantsDayPlan({text:body.text,context})){
-     const planned:any=await organize();
+     const planned:any=await organize(plannerContext,tried);
      if(planned?.response)return planned.response;
      result=planned?.result;
     }
@@ -156,7 +159,7 @@ Deno.serve(async req=>{
       const written=await write();
       if(written)return written;
      }else if(turn?.kind==='plan'){
-      const planned:any=await organize();
+      const planned:any=await organize(plannerContext,tried);
       if(planned?.response)return planned.response;
       result=planned?.result;
      }else if(turn?.kind==='consulta'){
@@ -168,6 +171,20 @@ Deno.serve(async req=>{
      // The original engine would read a bare «sí» as the acceptance of whatever it has open.
      if(!result&&answersAssistant&&isBareAnswer(body.text))result=answered('No alcancé a entender a qué te refieres. Dímelo completo, por ejemplo: «reprograma la llamada de Diana para mañana a las 10».');
     }
+   }
+  }
+  // Every other side of the Copilot (marketing, areas, each company's own brain) keeps its engine;
+  // only organizing one's own day is answered here.
+  if(!result&&!context?.assistant&&!body.callback_data&&body.text.trim()){
+   let day:any=null;
+   try{day=await rpc('fn_copilot_day_context',args,serviceToken);}
+   catch(e:any){console.error('Copilot day context failed',e.name,e.message??'');}
+   if(day&&wantsDayPlan({text:body.text,context:day})){
+    const planned:any=await organize(day,[]);
+    if(planned?.response)return planned.response;
+    // These engines do know the person's tasks: «organiza mis pendientes» without a list is theirs.
+    const theirs=planned?.question&&/\b(?:pendientes|tareas)\b/i.test(body.text);
+    if(planned&&!planned.failed&&!theirs)result=planned.result;
    }
   }
   if(!result){

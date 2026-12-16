@@ -16,6 +16,7 @@ test('background acceptance returns before the engine; final result uses the sam
    if(url.endsWith('/copilot_ingress_actor'))return Response.json({profile_id:'own-user',organization_id:'own-company',chat_id:-1});
    if(url.endsWith('/copilot_delivery_begin'))return Response.json({run:true,id:args.p_id});
    if(url.endsWith('/copilot_delivery_waiting')){waitingChecks++;return Response.json(waitingChecks===1);}
+   if(url.endsWith('/fn_copilot_day_context'))return Response.json(null);
    if(url.endsWith('/fn_copilot_delivery_finish')){finishes.push(args);return Response.json(true);}
    engineCalls++;return engine;
   }};
@@ -36,6 +37,7 @@ test('a background turn that finishes in time returns its real reply instead of 
   fetch:async(url,options)=>{
    if(url.endsWith('/copilot_ingress_actor'))return Response.json({profile_id:'own',organization_id:'company',chat_id:-1});
    if(url.endsWith('/copilot_delivery_begin'))return Response.json({run:true,id:JSON.parse(options.body).p_id});
+   if(url.endsWith('/fn_copilot_day_context'))return Response.json(null);
    if(url.endsWith('/copilot_delivery_waiting'))return Response.json(false);
    if(url.endsWith('/fn_copilot_delivery_finish')){finishes++;return Response.json(true);}
    return Response.json({ok:true,reply:{text:'Tienes dos pendientes hoy.',inline_keyboard:[]}});
