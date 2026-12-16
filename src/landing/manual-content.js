@@ -1554,6 +1554,47 @@ const GUIDES = [
     ]
   },
   {
+    "id": "copilot-organizar-dia",
+    "category": "copilot",
+    "title": "Organizar tu día",
+    "summary": "Dicta todo lo que tienes que hacer y el Copilot lo reparte por horas en Mi Espacio.",
+    "where": "Copilot",
+    "access": "Cuentas con el asistente del Copilot activo",
+    "tags": [
+      "organizar",
+      "día",
+      "plan",
+      "horario",
+      "mi espacio",
+      "recordarme"
+    ],
+    "content": [
+      {
+        "type": "steps",
+        "items": [
+          "Dicta o escribe todas tus actividades en un solo mensaje. Ejemplo: \"Organízame el día de mañana: gimnasio, banco, reunión con Mario y a las cinco ir con mi papá, una hora para cada cosa\".",
+          "Revisa la respuesta: muestra cada actividad con su hora y la zona horaria utilizada.",
+          "Abre Mi Espacio: cada actividad aparece por separado, en el orden del día."
+        ]
+      },
+      {
+        "type": "p",
+        "text": "Las horas que tú indiques se respetan; lo demás se acomoda alrededor. Si algo no cabe en el día, el Copilot te lo dice. Recibes el aviso de cada actividad a su hora y, si la completas o la borras antes, ese aviso se cancela."
+      },
+      {
+        "type": "tip",
+        "text": "Para ajustar el plan, escribe por ejemplo: \"empieza a las 8\", \"quita lo del banco\", \"mueve a Mario a las 4\" o \"agrega el dentista a las 6\". Si dictas una lista nueva para el mismo día, reemplaza a la anterior."
+      },
+      {
+        "type": "links",
+        "ids": [
+          "agenda-recordatorios",
+          "mi-espacio-que-es"
+        ]
+      }
+    ]
+  },
+  {
     "id": "copilot-plan",
     "category": "copilot",
     "title": "Dictar un plan con varias actividades",
@@ -2895,6 +2936,7 @@ const FEATURE_GUIDES = {
   "buscar-ficha": "buscar-cliente",
   "kpis": "ver-dashboard",
   "cartera-asesor": "copilot-admin",
+  "organizar-dia": "copilot-organizar-dia",
   "recordatorio": "agenda-recordatorios",
   "avisos-telefono": "notificaciones-telefono",
   "briefing": "copilot-avisos",

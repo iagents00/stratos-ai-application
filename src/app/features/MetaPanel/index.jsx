@@ -106,6 +106,18 @@ const normalizeAgendaCategory = (value) => {
 const agendaCategoryMeta = (value) =>
   AGENDA_CATEGORIES.find(c => c.id === normalizeAgendaCategory(value)) || AGENDA_CATEGORIES[0];
 
+// Marcas que el Copilot guarda en la nota para no avisar dos veces: no son una descripción,
+// pero hay que conservarlas al editar.
+const AGENDA_NOTE_MARK = /^((created|cancelled)_from_(copilot|telegram)|copilot_personal_reminder)$/;
+const splitAgendaNote = (nota) => {
+  const lines = String(nota || "").split("\n");
+  return {
+    note: lines.filter(l => !AGENDA_NOTE_MARK.test(l.trim())).join("\n").trim(),
+    noteMarks: lines.map(l => l.trim()).filter(l => AGENDA_NOTE_MARK.test(l)),
+  };
+};
+const joinAgendaNote = (note, marks = []) => [note, ...marks].filter(Boolean).join("\n") || null;
+
 /* ── Component ─────────────────────────────────────────────────────────────── */
 export default function MetaPanel({
   open,
@@ -233,7 +245,7 @@ export default function MetaPanel({
       .then(({ data, error }) => {
         if (cancelled || error || !data) { if (error) console.warn('[Stratos] team_actions load:', error.message); return; }
         const mapped = data.map(r => ({
-          id: r.id, text: r.text, note: r.nota || '',
+          id: r.id, text: r.text, ...splitAgendaNote(r.nota),
           lead: r.category && !['personal','profesional'].includes(String(r.category).toLowerCase()) ? r.category : agendaCategoryMeta(r.category).label,
           agendaCategory: normalizeAgendaCategory(r.agenda_scope || r.category),
           asesor: r.asesor_name || '',
@@ -320,7 +332,7 @@ export default function MetaPanel({
     if (!a._persisted || !_online) return;
     const dbPatch = {};
     if (Object.prototype.hasOwnProperty.call(patch, 'text')) dbPatch.text = patch.text;
-    if (Object.prototype.hasOwnProperty.call(patch, 'note')) dbPatch.nota = patch.note || null;
+    if (Object.prototype.hasOwnProperty.call(patch, 'note')) dbPatch.nota = joinAgendaNote(patch.note, a.noteMarks);
     if (Object.keys(dbPatch).length === 0) return;
     supabase.from('team_actions').update(dbPatch).eq('id', a.id)
       .then(({ error }) => { if (error) console.warn('[Stratos AI] team_action update:', error.message); });

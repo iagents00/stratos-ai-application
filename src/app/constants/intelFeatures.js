@@ -140,6 +140,17 @@ export const INTEL_FEATURES = [
     ],
   },
   {
+    id: "organizar-dia", label: "Organizar mi día", icon: "CalendarClock", color: "#34D399", kind: "pedis",
+    chan: "Copilot",
+    where: "En el Copilot del CRM",
+    tagline: "Dicta todo lo que tienes que hacer y te lo acomoda por horas.",
+    how: [
+      'En el Copilot: "Organízame el día de mañana: gimnasio, banco, reunión con Mario y a las 5 ir con mi papá, una hora cada cosa".',
+      "Cada actividad queda en Mi Espacio a su hora y te avisa cuando toca. Las horas que tú digas no se mueven.",
+      'Para cambiarlo, dile "empieza a las 8", "quita lo del banco" o "agrega el dentista a las 6".',
+    ],
+  },
+  {
     id: "recordatorio", label: "Recordatorios", icon: "Bell", color: "#FB7185", kind: "pedis",
     chan: "Copilot",
     where: "En el Copilot del CRM (o en Telegram, si lo conectás)",

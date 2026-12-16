@@ -3,6 +3,7 @@ import {routes,classifyDelivery,failure,isRegistrationAcceptance,isBareAnswer} f
 import {planCrmTurn} from './crm-turn.mjs';
 import {planRegistrationTurn,registrationArgs} from './registration-turn.mjs';
 import {planAssistantTurn,composeAssistantReply,engineOwnsTurn,repliesToAssistant} from './assistant-turn.mjs';
+import {wantsDayPlan,planDayTurn} from './plan-turn.mjs';
 const url=Deno.env.get('SB_URL')??Deno.env.get('SUPABASE_URL')!,anon=Deno.env.get('SB_ANON_KEY')??Deno.env.get('SUPABASE_ANON_KEY')!,service=Deno.env.get('SB_SERVICE_ROLE_KEY')??Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Content-Type':'application/json','Cache-Control':'no-store'};
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
@@ -40,6 +41,7 @@ Deno.serve(async req=>{
      const results=await rpc('_copilot_assistant_lookup',{p_org:body.actor.organization_id,p_actor:body.actor.profile_id,p_lookups:turn.lookups},'Bearer '+service);
      return reply({turn,results,reply:await composeAssistantReply({...sample,results})});
     }
+    if(body.evaluate==='plan')return reply({gate:wantsDayPlan(sample),plan:await planDayTurn({...sample,saved:Array.isArray(body.saved)?body.saved:[],timezone:body.timezone})});
     return reply({plan:await(body.evaluate==='crm'?planCrmTurn(sample):planRegistrationTurn(sample))});
    }
    catch(e){return reply({error:'planner_failed',status:e.status??null,code:e.code??null},502);}
@@ -81,6 +83,7 @@ Deno.serve(async req=>{
   if(crmTurn){
    if(context){
     const key=Deno.env.get('OPENAI_API_KEY');
+    const answered=(text:string)=>({status:'completed',response:{ok:true,source:'assistant',reply:{text,inline_keyboard:[]}},code:null});
     const serve=(answer:any)=>answer?.reply?.text?{status:'completed',response:answer,code:null}:classifyDelivery(200,answer);
     // The interpreters keep the context they were tuned with; the assistant's own data stays apart.
     const {assistant,...plannerContext}=context;
@@ -114,14 +117,37 @@ Deno.serve(async req=>{
      const saved=await rpc('fn_copilot_apply_crm_turn',{...args,p_plan:plan},serviceToken);
      return reply({...saved,persisted:true,request_id:receipt.id});
     };
-    if(!answersAssistant&&(context.registration||context.registration_intent))result=await register();
+    // Organizing the person's own day. The engine has no tool for it: it asked «¿para quién registro…?»
+    // about a list the person had dictated for themselves.
+    const organize=async()=>{
+     tried.push('plan');
+     if(!key)return null;
+     const saved=await rpc('fn_copilot_day_plan',{p_org:actor.organization_id,p_actor:actor.profile_id,p_id:receipt.id},serviceToken);
+     let turn:any=null;
+     try{turn=await planDayTurn({key,text:body.text,context:plannerContext,saved,timezone:body.timezone});}
+     catch(e:any){
+      console.error('Copilot day planner failed',e.status??e.name,e.code??'');
+      // Nothing was saved, and no other flow can do this: say so instead of asking something unrelated.
+      return {result:failure(e?.quota===true?'provider_quota':'planner_unavailable',true)};
+     }
+     if(!turn)return null;
+     if(turn.question)return {result:answered(turn.question)};
+     // This RPC commits the activities, their reminders and the reply together.
+     const done=await rpc('fn_copilot_apply_day_plan',{...args,p_plan:turn.schedule},serviceToken);
+     return {response:reply({...done,persisted:true,request_id:receipt.id})};
+    };
+    if(assistant&&wantsDayPlan({text:body.text,context})){
+     const planned:any=await organize();
+     if(planned?.response)return planned.response;
+     result=planned?.result;
+    }
+    if(!result&&!answersAssistant&&(context.registration||context.registration_intent))result=await register();
     if(!result&&context.crm_intent!==false){
      const written=await write();
      if(written)return written;
     }
     // Nothing matched by its wording: the assistant reads the turn and decides. Its answers write nothing.
     if(!result&&assistant&&key&&!engineOwnsTurn({text:body.text,context})){
-     const answered=(text:string)=>({status:'completed',response:{ok:true,source:'assistant',reply:{text,inline_keyboard:[]}},code:null});
      let turn:any=null;
      try{turn=await planAssistantTurn({key,text:body.text,context,tried});}
      catch(e){noteQuota(e);console.error('Copilot assistant failed',e.status??e.name,e.code??'');}
@@ -129,6 +155,10 @@ Deno.serve(async req=>{
      else if(turn?.kind==='crm'){
       const written=await write();
       if(written)return written;
+     }else if(turn?.kind==='plan'){
+      const planned:any=await organize();
+      if(planned?.response)return planned.response;
+      result=planned?.result;
      }else if(turn?.kind==='consulta'){
       try{
        const results=await rpc('fn_copilot_assistant_lookup',{p_org:actor.organization_id,p_actor:actor.profile_id,p_id:receipt.id,p_lookups:turn.lookups},serviceToken);
