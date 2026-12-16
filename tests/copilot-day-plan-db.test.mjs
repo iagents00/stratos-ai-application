@@ -1,12 +1,42 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { schedulePlan } from '../supabase/functions/copilot-deliver/plan-turn.mjs';
+import { schedulePlan, wantsDayPlan } from '../supabase/functions/copilot-deliver/plan-turn.mjs';
 const { PGlite } = await import(process.env.STRATOS_PGLITE_MODULE || '@electric-sql/pglite');
 
 const org = '10000000-0000-4000-a000-000000000001', other = '10000000-0000-4000-a000-000000000002';
 const me = '20000000-0000-4000-a000-000000000001', mate = '20000000-0000-4000-a000-000000000002', stranger = '20000000-0000-4000-a000-000000000003';
 const migration = name => readFileSync(`supabase/migrations/${name}`, 'utf8');
+
+// The functions 341 changes by one expression, reduced to the part it touches.
+const everyone = [`create function _copilot_crm_enabled(uuid) returns boolean language sql stable as $$select false$$`,
+  `create function bot_agenda_personal_create(p_chat bigint,p_args jsonb) returns jsonb language sql as $$select jsonb_build_object('reply',jsonb_build_object('text','Tarea suelta'))$$`,
+  `create function copilot_agenda_create_from_text(p_text text,p_category text default null) returns jsonb language plpgsql as $$
+   declare v_profile profiles%rowtype; v_chat_id bigint;
+   begin
+    select * into v_profile from profiles where id=current_setting('test.user')::uuid; v_chat_id:=v_profile.telegram_chat_id;
+  if public._copilot_assistant_enabled(v_profile.organization_id) then return null; end if;
+    return bot_agenda_personal_create(v_chat_id,'{}');
+   end $$`,
+  `create function fn_proactive_check_report(jsonb) returns jsonb language sql as $$select '{"has_report":true}'::jsonb$$`,
+  `create function copilot_handle_pending(p_text text) returns text language plpgsql as $$
+   declare v_org uuid; v_check jsonb;
+   begin
+    select organization_id into v_org from profiles where id=current_setting('test.user')::uuid;
+  v_check := public.fn_proactive_check_report(jsonb_build_object('text', p_text));
+    return 'Guardé tu plan del Zoom';
+   end $$`,
+  `create function fn_copilot_followup_bounded(p_org uuid) returns boolean language sql stable as $$select coalesce((select meta_config #> '{crm,copilotFollowupScheduleMinutes}'='[3,30,60]'::jsonb from organizations where id=p_org),false)$$`,
+  `create table chased(reminder uuid)`,
+  `create function fn_copilot_followup_capture() returns trigger language plpgsql as $$
+   declare v_now timestamptz;
+   begin
+    if new.status<>'sent' or old.status='sent' then return new; end if;
+ v_now:=coalesce(new.sent_at,now());
+    insert into chased values(new.id);
+    return new;
+   end $$`,
+  `create trigger copilot_followup_capture after update of status on proactive_reminders for each row execute function fn_copilot_followup_capture()`];
 
 async function database() {
   const db = new PGlite();
@@ -20,7 +50,7 @@ async function database() {
      updated_at timestamptz not null default now(),evidence_at timestamptz,last_response_at timestamptz,status text,source_request_id uuid,source_task_id uuid);
    create table proactive_reminders(id uuid primary key default gen_random_uuid(),organization_id uuid not null,lead_id uuid,asesor_id uuid,asesor_name text,tipo text not null,scheduled_at timestamptz not null default now(),
      status text not null default 'pending',payload jsonb not null default '{}',dedupe_key text unique,ignore_quiet boolean not null default false,sent_at timestamptz,created_at timestamptz default now());
-   create table proactive_config(organization_id uuid,team_notify_on_assign boolean,team_requires_evidence boolean);
+   create table proactive_config(organization_id uuid,team_notify_on_assign boolean,team_requires_evidence boolean,enabled boolean);
    create table expediente_items(organization_id uuid,lead_id uuid,titulo text,descripcion text,created_at timestamptz,deleted_at timestamptz);
    create table copilot_deliveries(id uuid primary key default gen_random_uuid(),organization_id uuid not null,profile_id uuid not null,input_hash text not null,status text not null default 'processing',response jsonb,error_code text,created_at timestamptz not null default now(),finished_at timestamptz);
    create table tg_bot_activity(id bigserial primary key,organization_id uuid,telegram_chat_id bigint,role text,content text,created_at timestamptz default now(),meta jsonb);
@@ -65,6 +95,8 @@ async function database() {
   await db.exec(migration('340_copilot_organizes_own_day.sql'));
   // Applying it twice changes nothing.
   await db.exec(migration('340_copilot_organizes_own_day.sql'));
+  for (const statement of everyone) await db.exec(statement);
+  for (let twice = 0; twice < 2; twice++) await db.exec(migration('341_copilot_day_plan_for_everyone.sql'));
   await db.query("insert into organizations(id,name,meta_config) values($1,'Propia','{\"mkt_persecucion\":\"on\"}'),($2,'Ajena','{}')", [org, other]);
   await db.query("insert into profiles(id,organization_id,name,role,telegram_chat_id) values($1,$2,'Operador Uno','super_admin',-71),($3,$2,'Mía Compañera','asesor',-72),($4,$5,'Persona Ajena','admin',-73)", [me, org, mate, stranger, other]);
   return db;
@@ -138,14 +170,15 @@ test('the dictated day becomes one activity and one reminder each, only for the 
     rows = await actions();
     assert.deepEqual((await pending()).map(r => r.scheduled_at.toISOString()), rows.map(r => r.due_at.toISOString()));
 
-    // Nobody else reads or changes this plan, and a company without the assistant cannot use it.
+    // Nobody else reads or changes this plan, neither a colleague nor another company.
     const foreign = { zone: 'America/Cancun', replace: false, items: [], removed: [rows[0].id], notes: [] };
     await assert.rejects(apply(foreign, { owner: mate }), /plan changed/);
     await assert.rejects(apply({ ...foreign, removed: [], items: [{ id: rows[0].id, text: 'Tomado', local: '2040-12-19T10:00', minutes: 30 }] }, { owner: mate }), /plan changed/);
-    await assert.rejects(apply(foreign, { owner: stranger, company: other }), /not enabled/);
+    await assert.rejects(apply(foreign, { owner: stranger, company: other }), /plan changed/);
     await assert.rejects(apply({ ...foreign, zone: 'Marte/Olimpo' }), /time zone/);
     assert.equal((await actions()).length, 3);
-    for (const role of ['anon', 'authenticated']) for (const fn of ['fn_copilot_apply_day_plan(uuid,uuid,uuid,text,jsonb)', 'fn_copilot_day_plan(uuid,uuid,uuid)']) {
+    for (const role of ['anon', 'authenticated']) for (const fn of ['fn_copilot_apply_day_plan(uuid,uuid,uuid,text,jsonb)', 'fn_copilot_day_plan(uuid,uuid,uuid)', 'fn_copilot_day_context(uuid,uuid,uuid,text)',
+      'fn_copilot_personal_reminders_tick()', '_copilot_day_plan_turn(uuid,bigint,text)', '_copilot_day_plan_enabled(uuid)', '_copilot_day_plan_wording(text)', '_copilot_receipt_matches(text,text)']) {
       assert.equal((await db.query('select has_function_privilege($1,$2,$3) r', [role, 'public.' + fn, 'execute'])).rows[0].r, false);
     }
 
@@ -216,5 +249,98 @@ test('«para mí» assigns the task to whoever writes, never to a colleague with
     assert.match(await create('Mía'), /Operador Uno/);
     assert.match(await create('Mía Compañera'), /Responsable: «Mía Compañera»/);
     assert.match(await create(null), /¿para quién registro/);
+  } finally { await db.close(); }
+});
+
+test('any company gets the plan from any side of the Copilot, and only inside its own receipt', async () => {
+  const db = await database();
+  try {
+    const receipt = async (text, route) => (await db.query("insert into copilot_deliveries(profile_id,organization_id,input_hash) values($1,$2,md5($3||E'\\n\\n'||$4)) returning id", [stranger, other, text, route])).rows[0].id;
+    const context = async (id, text, owner = stranger, company = other) => (await db.query('select fn_copilot_day_context($1,$2,$3,$4) r', [company, owner, id, text])).rows[0].r;
+    await db.query("insert into tg_bot_activity(organization_id,telegram_chat_id,role,content,created_at,meta) values($1,-73,'user','tengo gym y banco',now()-interval '5 minutes',null),($1,-73,'ai','▸ Recordatorio',now()-interval '4 minutes','{\"kind\":\"personal\"}'),($2,-71,'user','de otra empresa',now()-interval '3 minutes',null)", [other, org]);
+    const text = 'Organízame el día';
+    for (const route of ['crm', 'marketing', 'tenant', 'nsg', 'dental']) {
+      const id = await receipt(text, route);
+      const { timezone, history } = await context(id, text);
+      assert.equal(timezone, 'America/Cancun');
+      assert.deepEqual(history[0], { role: 'user', text: 'tengo gym y banco' });
+      assert.ok(history.slice(1).every(turn => turn.role === 'ai' && /^Organicé tu /.test(turn.text)));
+      assert.equal(await context(id, 'otro texto'), null);
+      assert.equal(await context(id, text, me, org), null);
+      const plan = { ...schedulePlan({ plan: dictated, now, zone: 'America/Cancun' }), sure: false };
+      const done = (await db.query('select fn_copilot_apply_day_plan($1,$2,$3,$4,$5) r', [other, stranger, id, text, plan])).rows[0].r;
+      assert.match(done.reply.text, /^Organicé tu /);
+      assert.equal(await context(id, text), null);
+    }
+    const rows = (await db.query('select organization_id,asesor_id,count(*)::int n from team_actions group by 1,2')).rows;
+    assert.ok(rows.every(row => row.organization_id === other && row.asesor_id === stranger));
+    const tampered = await receipt(text, 'desconocida');
+    assert.equal(await context(tampered, text), null);
+    // One company can turn it off.
+    await db.query(`update organizations set meta_config='{"crm":{"copilotDayPlan":false}}' where id=$1`, [other]);
+    const off = await receipt(text, 'tenant');
+    assert.equal(await context(off, text), null);
+    await assert.rejects(db.query('select fn_copilot_day_plan($1,$2,$3)', [other, stranger, off]), /outside this receipt/);
+    await assert.rejects(db.query(`select fn_copilot_apply_day_plan($1,$2,$3,$4,'{}')`, [other, stranger, off, text]), /not enabled/);
+  } finally { await db.close(); }
+});
+
+test('older shortcuts leave the plan to the planner, with the same wording gate on both sides', async () => {
+  const db = await database();
+  try {
+    const opens = ['Organízame el día de mañana: gym a las 7', 'planea mi semana', 'Agrega el dentista a mi plan', 'pónmelas en mi calendario, en mi MySpace', 'ármame la agenda de hoy', 'quita el banco del plan de mañana', 'Acomoda  mis\npendientes', 'programame el día de mañana', 'reacomoda mi día', 'ORGANIZA MI JORNADA'];
+    const stays = ['Agéndame llamada con Luis mañana a las 3', 'Organízale el día a Luis', 'organiza la semana del equipo', '¿Qué tengo hoy?', 'ponme una tarea para mañana', 'hola', '', 'armario para el martes', 'Registra a Ana Prueba, presupuesto 3 millones'];
+    for (const text of [...opens, ...stays]) {
+      const sql = (await db.query('select _copilot_day_plan_wording($1) r', [text])).rows[0].r;
+      assert.equal(sql, opens.includes(text), text);
+      assert.equal(wantsDayPlan({ text, context: {} }), sql, text);
+    }
+    await db.query("select set_config('test.user',$1,false)", [stranger]);
+    const shortcut = async text => (await db.query('select copilot_agenda_create_from_text($1) r', [text])).rows[0].r;
+    const pending = async text => (await db.query('select copilot_handle_pending($1) r', [text])).rows[0].r;
+    assert.equal(await shortcut('prográmame el día de mañana: gym y banco'), null);
+    assert.ok(await shortcut('agrega el dentista a las 6'));
+    await db.query("insert into tg_bot_activity(organization_id,telegram_chat_id,role,content) values($1,-73,'ai','Organicé tu jueves 17 de diciembre (hora de Cancún):')", [other]);
+    assert.equal(await shortcut('agrega el dentista a las 6'), null);
+    assert.equal(await pending('Organízame el día de mañana: gym y banco'), null);
+    assert.equal(await pending('Voy a cambiar el plan de pago y organizar la agenda de visitas'), 'Guardé tu plan del Zoom');
+  } finally { await db.close(); }
+});
+
+test('a personal reminder rings at its hour in every company, once, and a late worker does not silence it', async () => {
+  const db = await database();
+  try {
+    const company = '10000000-0000-4000-a000-000000000003', linked = '20000000-0000-4000-a000-000000000004';
+    await db.query(`insert into organizations(id,name,meta_config) values($1,'Con motor','{"crm":{"copilotFollowupScheduleMinutes":[3,30,60]}}')`, [company]);
+    await db.query("insert into profiles(id,organization_id,name,role,telegram_chat_id) values($1,$2,'Con Telegram','admin',74)", [linked, company]);
+    await db.query('insert into proactive_config(organization_id,enabled) values($1,true),($2,false)', [company, org]);
+    const remind = async (company, owner, text, seconds, extra = {}) => (await db.query(`insert into proactive_reminders(organization_id,asesor_id,tipo,scheduled_at,payload,dedupe_key,status) values($1,$2,'personal',now()-make_interval(secs=>$3),jsonb_build_object('text',$4::text),$5,$6) returning id`,
+      [company, owner, seconds, text, `${extra.key ?? 'personal_action:'}${text}`, extra.status ?? 'pending'])).rows[0].id;
+    await remind(other, stranger, 'Sin motor', 1);
+    await remind(org, me, 'Motor apagado', 1);
+    await remind(other, stranger, 'Todavía no', -60);
+    await remind(other, stranger, 'Cancelado', 1, { status: 'cancelled' });
+    await remind(other, stranger, 'De otro proceso', 1, { key: 'otro:' });
+    await remind(other, stranger, 'De ayer', 86400);
+    await remind(company, linked, 'A tiempo por Telegram', 30);
+    const late = await remind(company, linked, 'Telegram atrasado', 150);
+    const tick = async () => (await db.query('select fn_copilot_personal_reminders_tick() r')).rows[0].r;
+    assert.deepEqual(await tick(), { ok: true, sent: 3, failures: 0 });
+    assert.equal((await tick()).sent, 0);
+    const said = (await db.query("select organization_id,telegram_chat_id::int chat,content from tg_bot_activity order by content")).rows;
+    assert.deepEqual(said, [{ organization_id: org, chat: -71, content: '▸ Recordatorio\n· Motor apagado' }, { organization_id: other, chat: -73, content: '▸ Recordatorio\n· Sin motor' }, { organization_id: company, chat: 74, content: '▸ Recordatorio\n· Telegram atrasado' }]);
+    // Only the bounded 3/30/60 schedule chases it; elsewhere it rings once.
+    assert.deepEqual((await db.query('select reminder from chased')).rows, [{ reminder: late }]);
+
+    // «Agéndame…» promises a reminder too: it rings where no other worker covers the person's agenda, once.
+    const task = (company, owner, text, seconds, category = 'personal') => db.query(`insert into team_actions(organization_id,text,asesor_id,category,due_at,created_by) values($1,$2,$3,$4,now()-make_interval(secs=>$5),$3)`, [company, text, owner, category, seconds]);
+    await task(other, stranger, 'Sacar copias', 1, 'profesional');
+    await task(other, stranger, 'Más tarde', -600);
+    await task(other, stranger, 'Tarea general', 1, 'General');
+    await task(org, me, 'La cubre el motor de agenda', 1);
+    await task(company, linked, 'La cubre el motor externo', 1);
+    assert.equal((await tick()).sent, 1);
+    assert.equal((await tick()).sent, 0);
+    assert.equal((await db.query('select content from tg_bot_activity order by id desc limit 1')).rows[0].content, '▸ Recordatorio\n· Sacar copias');
   } finally { await db.close(); }
 });

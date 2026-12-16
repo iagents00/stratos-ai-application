@@ -130,11 +130,11 @@ const emptyPlan = { intent: 'other', new_person: false, name: '', phone: '', ema
   budget_amount: 0, budget_currency: '', no_budget: false, notes: '', next_action: '', pending: '', time_for: '', local_time: '', timezone: '', in_minutes: 0 };
 const elenaDraft = { name: 'Elena Prueba', payload: { name: 'Elena Prueba', phone: '5500001234', stage: 'RS Contactado' } };
 
-async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers = {}, model = [], now, timezone }) {
+async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers = {}, model = [], now, timezone, route = 'crm', crm = true }) {
   const source = readFileSync('supabase/functions/copilot-deliver/index.ts', 'utf8').replace(/^import .*;\r?\n/gm, '');
   let handler;
   const calls = [];
-  const actor = { organization_id: '410570d9-2ce4-46eb-b77b-4a732861e238', profile_id: 'own-user', chat_id: -9001, crm_context_enabled: true };
+  const actor = { organization_id: '410570d9-2ce4-46eb-b77b-4a732861e238', profile_id: 'own-user', chat_id: -9001, crm_context_enabled: crm };
   // What the assistant's model was asked, and which interpreters ran.
   const asked = [], planners = [];
   const fetcher = async (url, options) => {
@@ -161,13 +161,14 @@ async function runTurn({ text, context, plan: registrationPlan, crmPlan, answers
       if (method === 'copilot_delivery_begin') return Response.json({ run: true, id: args.p_id });
       if (method === 'copilot_delivery_waiting') return Response.json(false);
       if (method === 'fn_copilot_crm_turn_context') return Response.json({ history: [], ...context });
+      if (method === 'fn_copilot_day_context' && !(method in answers)) return Response.json(null);
       if (method === 'fn_copilot_delivery_finish') return Response.json(true);
       if (answers[method] instanceof Response) return answers[method];
       return Response.json(method in answers ? answers[method] : { ok: true, reply: { text: method } });
     },
   });
   const response = await handler({ method: 'POST', headers: new Headers({ Authorization: 'Bearer user' }),
-    json: async () => ({ route: 'crm', chat_id: actor.chat_id, request_id: '30000000-0000-4000-8000-000000000003', text, timezone }) });
+    json: async () => ({ route, chat_id: actor.chat_id, request_id: '30000000-0000-4000-8000-000000000003', text, timezone }) });
   return { calls, asked, planners, body: await response.json(), call: name => calls.find(c => c.method === name) };
 }
 
@@ -599,4 +600,36 @@ test('if the planner is down the person hears that nothing was saved, and a comp
   const off = await runTurn({ text: 'Organízame el día: gym y banco', context: { crm_intent: false, registration_intent: false }, model: [dayPlan] });
   assert.ok(off.call('copilot-transcribe'));
   assert.equal(off.asked.length, 0);
+});
+
+test('every side of the Copilot organizes the person\'s day, and keeps its own engine for everything else', async () => {
+  const done = { ok: true, source: 'assistant', day_plan: true, reply: { text: 'Organicé tu miércoles 16 de diciembre (hora de Cancún):', inline_keyboard: [] } };
+  const day = { timezone: 'America/Cancun', history: [] };
+  const text = 'Organízame el día de mañana, levantarme, reunirme con Mario y después ir con mi papá a las cinco de la tarde';
+  for (const [route, engine] of [['crm', 'copilot-transcribe'], ['marketing', 'copilot-marketing'], ['tenant', 'copilot-tenant']]) {
+    const turn = await runTurn({ text, route, crm: false, model: [dayPlan], now: planTime, timezone: 'America/Tijuana', answers: { fn_copilot_day_context: day, fn_copilot_day_plan: [], fn_copilot_apply_day_plan: done } });
+    assert.equal(turn.body.reply.text, done.reply.text, route);
+    assert.equal(turn.call(engine), undefined, route);
+    assert.equal(turn.call('fn_copilot_day_context').token, 'Bearer service');
+    assert.equal(turn.call('fn_copilot_apply_day_plan').args.p_plan.zone, 'America/Tijuana');
+    assert.deepEqual(turn.planners, []);
+
+    const other = await runTurn({ text: '¿Qué tareas tengo hoy?', route, crm: false, answers: { fn_copilot_day_context: day } });
+    assert.equal(other.body.reply.text, engine);
+    assert.equal(other.asked.length, 0);
+  }
+  // A content calendar, a planner that is down, an unreadable plan or a company that turned it off: the engine answers as before.
+  const engineTurn = extra => runTurn({ text: 'Organiza el calendario de publicaciones de la semana', route: 'marketing', crm: false, now: planTime, ...extra });
+  const content = await engineTurn({ model: [{ ...dayPlan, intent: 'other', activities: [] }], answers: { fn_copilot_day_context: day, fn_copilot_day_plan: [] } });
+  const down = await engineTurn({ model: [{}, {}], answers: { fn_copilot_day_context: day, fn_copilot_day_plan: [] } });
+  const unreadable = await engineTurn({ model: [], answers: { fn_copilot_day_context: day, fn_copilot_day_plan: new Response('{}', { status: 500 }) } });
+  const noContext = await engineTurn({ answers: { fn_copilot_day_context: new Response('{}', { status: 500 }) } });
+  for (const turn of [content, down, unreadable, noContext, await engineTurn({})]) {
+    assert.equal(turn.body.reply.text, 'copilot-marketing');
+    assert.equal(turn.call('fn_copilot_apply_day_plan'), undefined);
+  }
+  // Without a list it asks for one, except for the pending tasks those engines already know.
+  const empty = { model: [{ ...dayPlan, activities: [] }], answers: { fn_copilot_day_context: day, fn_copilot_day_plan: [] } };
+  assert.match((await engineTurn({ ...empty, text: 'Organízame el día' })).body.reply.text, /¿Qué actividades quieres que acomode/);
+  assert.equal((await engineTurn({ model: [{ ...dayPlan, activities: [] }], answers: empty.answers, text: 'Organiza mis pendientes' })).body.reply.text, 'copilot-marketing');
 });
