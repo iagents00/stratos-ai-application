@@ -7,8 +7,8 @@ const editable = new Set(['PREPARE_FOR_SUBMISSION','REJECTED','METADATA_REJECTED
 const inReview = new Set(['WAITING_FOR_REVIEW','IN_REVIEW','PENDING_APPLE_RELEASE','PENDING_DEVELOPER_RELEASE','READY_FOR_DISTRIBUTION','READY_FOR_SALE','PROCESSING_FOR_DISTRIBUTION','PROCESSING_FOR_APP_STORE']);
 const notes = (locale, version) => version === '4.9.14'
   ? (locale.startsWith('es')
-    ? 'Mejoramos el registro de las notificaciones en iPhone. Stratos vuelve a conectarse cuando recuperas internet y muestra el estado de conexión de los avisos en tu perfil.'
-    : 'Improved notification registration on iPhone. Stratos reconnects when you get back online and shows the notification connection status in your profile.')
+    ? 'Pide a Copilot que organice tu día: guarda cada actividad con su hora en Mi Espacio, te avisa cuando toca y usa la zona horaria de tu teléfono. Mejoramos el registro de las notificaciones en iPhone. Stratos vuelve a conectarse cuando recuperas internet y muestra el estado de conexión de los avisos en tu perfil.'
+    : 'Ask Copilot to organize your day: it saves each activity with its time in My Space, reminds you when it starts and uses your phone’s time zone. Improved notification registration on iPhone. Stratos reconnects when you get back online and shows the notification connection status in your profile.')
   : version === '4.9.13'
   ? (locale.startsWith('es')
     ? 'Copilot confirma sus respuestas y recupera el resultado de una solicitud sin duplicarla. Si falla el reconocimiento de voz, intenta transcribir el audio y conserva la grabación para reintentar. Mensajes más claros cuando el servicio necesita atención.'
