@@ -20,6 +20,7 @@ Este es el punto de entrada para mantener el sistema sin depender de su autor. F
 | Sistemas, responsables y llaves de paso | [Catálogo](../../ops/services.json) | `npm run ops:check`; dueño por función, personas por asignar |
 | Incidentes, respaldo y restauración | [Recuperación](RECUPERACION.md) | Ensayo con evidencia antes del lanzamiento |
 | Configuración admin y trabajo del vendedor | [Rieles](RIELES.md) | Pruebas de comportamiento y permisos |
+| Activar o pausar campañas de Meta desde el Copilot | [Agente de campañas](agente-campanas.md) | Pruebas de límites, permisos y confirmación |
 | Condiciones para publicar | [Entrega y aceptación](ENTREGA.md) | Verificación en cada PR y despliegue |
 | Evidencia de publicación v430 | [Registro](evidencias/2026-09-14-v430.json) | SHA, despliegue, comprobaciones y límites |
 | Hallazgos de esta revisión | [Auditoría](../auditorias/2026-09-13-planos-estabilidad-rieles.md) | Estado comprobado; pendientes visibles |

@@ -76,6 +76,7 @@ VITE_ se publica al navegador. Las demás necesitan clasificación y custodia de
 | INFOBIP_READONLY_IN_PROFILE_ID | [supabase/functions/whatsapp-admin/index.ts](../../supabase/functions/whatsapp-admin/index.ts) |
 | INFOBIP_REGISTRATION_WEBHOOK_SECRET | [supabase/functions/infobip-registration-webhook/index.ts](../../supabase/functions/infobip-registration-webhook/index.ts) |
 | META_ACCESS_TOKEN | [supabase/functions/meta-lead-ads/index.ts](../../supabase/functions/meta-lead-ads/index.ts) |
+| META_ADS_ACCESS_TOKEN | [supabase/functions/copilot-deliver/index.ts](../../supabase/functions/copilot-deliver/index.ts) |
 | META_APP_SECRET | [supabase/functions/meta-lead-ads/index.ts](../../supabase/functions/meta-lead-ads/index.ts) |
 | META_GRAPH_VERSION | [supabase/functions/meta-lead-ads/index.ts](../../supabase/functions/meta-lead-ads/index.ts) |
 | META_LEAD_ACCESS_TOKEN | [supabase/functions/meta-lead-ads/index.ts](../../supabase/functions/meta-lead-ads/index.ts) |

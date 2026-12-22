@@ -4,6 +4,7 @@ import {planCrmTurn} from './crm-turn.mjs';
 import {planRegistrationTurn,registrationArgs} from './registration-turn.mjs';
 import {planAssistantTurn,composeAssistantReply,engineOwnsTurn,repliesToAssistant} from './assistant-turn.mjs';
 import {wantsDayPlan,planDayTurn} from './plan-turn.mjs';
+import {campaignTurn} from './campaign-turn.mjs';
 const url=Deno.env.get('SB_URL')??Deno.env.get('SUPABASE_URL')!,anon=Deno.env.get('SB_ANON_KEY')??Deno.env.get('SUPABASE_ANON_KEY')!,service=Deno.env.get('SB_SERVICE_ROLE_KEY')??Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Content-Type':'application/json','Cache-Control':'no-store'};
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
@@ -95,9 +96,21 @@ Deno.serve(async req=>{
   // A short reply right after the assistant's own question answers that question. It is not
   // the acceptance of an older registration card.
   const answersAssistant=!!context&&repliesToAssistant({text:body.text,context});
-  const confirmation=body.route==='crm'&&!body.callback_data&&!answersAssistant&&isRegistrationAcceptance(body.text)
+  // Turning the company's Meta campaigns on or off. It answers only its approvers, in companies that have it on.
+  let campaign:any=null;
+  try{
+   campaign=await campaignTurn({text:body.text,callback:body.callback_data||'',actor,receipt:receipt.id,token:Deno.env.get('META_ADS_ACCESS_TOKEN')||'',
+    key:Deno.env.get('OPENAI_API_KEY'),call:(name:string,params:unknown)=>rpc(name,params,serviceToken)});
+  }catch(e:any){
+   console.error('Copilot campaign turn failed',e.status??e.name,e.message??'');
+   // A tap that belongs to a campaign must never reach a flow that does not know it.
+   if(String(body.callback_data||'').startsWith('ads_agent:'))campaign={text:'No pude confirmar qué pasó con esa campaña. Revísala en el Administrador de anuncios antes de volver a pedírmelo.'};
+  }
+  const confirmation=!campaign&&body.route==='crm'&&!body.callback_data&&!answersAssistant&&isRegistrationAcceptance(body.text)
    ? await rpc('copilot_confirm_registration',{p_text:body.text},token) : null;
-  if(confirmation){
+  if(campaign){
+   result={status:'completed',response:{ok:true,source:'ads_agent',reply:{text:campaign.text,inline_keyboard:campaign.keyboard??[]}},code:null};
+  }else if(confirmation){
    // A missing business/name is a real conversational answer, not an engine
    // outage. Database failures still reject the RPC and enter the error path.
    result=confirmation.reply?.text
